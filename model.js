@@ -48,18 +48,34 @@ export function zs(arr, floor = 0) {
 }
 
 const FLOOR = { value: m => Math.abs(m) * 0.05, picks: m => Math.abs(m) * 0.05, prod: 3, proj: 3, allplay: 0.03, youth: 0.75 };
+export const ADJ = ['prod', 'allplay', 'proj', 'picks', 'youth'];
+export const DEFAULTS = {
+  SCALE: 100, BENCH_WEIGHT: 0.5,
+  ADJUST: {
+    in:  { cap: 20, prod: 30, allplay: 20, proj: 25, picks: 15, youth: 10 },
+    off: { cap: 10, prod: 10, allplay: 5,  proj: 0,  picks: 55, youth: 30 },
+  },
+  TARGET: { cap: 15, prod: 0, allplay: 0, proj: 0, picks: 60, youth: 40 },
+};
 
-// teams: [{rid, raw:{value,prod,allplay,proj,picks,youth}}] (youth = average age; lower is better)
-export function priceTeams(teams, weights) {
+// Hybrid price:  scale × (team value ÷ league-average value) × (1 + adjustment)
+// The adjustment blends the other factors (as z-scores) and is squeezed into ±cap% with tanh.
+// teams: [{rid, raw:{value,prod,allplay,proj,picks,youth}}]   (youth = average age; lower is better)
+export function priceTeams(teams, w, scale = 100) {
   const Z = {};
   for (const f of FACTORS) Z[f.k] = zs(teams.map(t => {
     const v = t.raw?.[f.k]; return v == null ? null : f.k === 'youth' ? -v : v;
   }), FLOOR[f.k]);
+  const vals = teams.map(t => t.raw?.value).filter(v => v > 0);
+  const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
   const out = {};
   teams.forEach((t, i) => {
-    let s = 0, w = 0; const z = {};
-    for (const f of FACTORS) { z[f.k] = Z[f.k][i]; if (z[f.k] != null && (weights[f.k] || 0) > 0) { s += weights[f.k] * z[f.k]; w += weights[f.k]; } }
-    out[t.rid] = { price: Math.max(5, 100 * (1 + 0.25 * (w ? s / w : 0))), z };
+    let s = 0, n = 0; const z = {};
+    for (const f of FACTORS) z[f.k] = Z[f.k][i];
+    for (const k of ADJ) if (z[k] != null && (w[k] || 0) > 0) { s += w[k] * z[k]; n += w[k]; }
+    const base = avg && t.raw?.value > 0 ? scale * t.raw.value / avg : scale;
+    const adj = ((w.cap ?? 15) / 100) * Math.tanh((n ? s / n : 0) / 1.5);
+    out[t.rid] = { price: Math.max(1, base * (1 + adj)), base, adj, z };
   });
   return out;
 }

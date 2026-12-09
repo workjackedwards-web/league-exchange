@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>League Stock Exchange</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a trading app — big numbers, one line, green or red, nothing else shouting.
    IDEA: the league is a market; each roster is a ticker you can buy, hold or sell.
    PICTURE: the price chart with its range clicker, news flags on the line.
-   COLOUR/TYPE: white or near-black ground, gain green, loss red-orange; Plex Sans + Plex Mono figures.
+   COLOUR/TYPE: white or near-black ground, gain green, loss red-orange; Inter throughout (closest free match to Robinhood's Capsule Sans), tabular figures.
    LAYOUT: tape, header, range bar, chart + board left, ratings / news right. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0f11);--card:light-dark(#f6f7f8,#17191c);--ink:light-dark(#111315,#eef0f2);--mute:light-dark(#6b7177,#8d949b);--line:light-dark(#e4e6e8,#2a2d31);--up:light-dark(#0a9e3b,#21ce55);--dn:light-dark(#e04a12,#ff6a2b);--hold:light-dark(#8a8f95,#9aa1a8)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter",system-ui,sans-serif;font-feature-settings:"tnum" 1;letter-spacing:-.011em;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3,h4{margin:0;line-height:1.1;text-wrap:balance}
-.num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .up{color:var(--up)}.dn{color:var(--dn)}.mute{color:var(--mute)}
 .wrap{max-width:1240px;margin:auto;padding:0 max(4vw,14px)}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -28,11 +28,11 @@ a{color:inherit}
 </head>
 <body>
 <style>
-.tape{border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;font:500 13px "IBM Plex Mono",monospace;padding:7px 0;min-height:34px}
+.tape{border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;font:500 13px "Inter",system-ui,sans-serif;padding:7px 0;min-height:34px}
 .tape .run{display:inline-block;padding-left:100%;animation:run 70s linear infinite}
 .tape:hover .run{animation-play-state:paused}
 .tape .run>*{margin-right:30px;text-decoration:none;color:inherit}.tape b{margin-right:6px}.tape a:hover{text-decoration:underline}
-.tape .seg{display:inline-block;background:var(--ink);color:var(--bg);font:600 11px "IBM Plex Sans",sans-serif;letter-spacing:.02em;padding:2px 8px;border-radius:3px;margin-right:18px}
+.tape .seg{display:inline-block;background:var(--ink);color:var(--bg);font:600 11px "Inter",system-ui,sans-serif;letter-spacing:.02em;padding:2px 8px;border-radius:3px;margin-right:18px}
 .tape .dim{color:var(--mute);margin-left:4px}
 @keyframes run{to{transform:translateX(-100%)}}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px 30px;padding-block:22px 14px}
@@ -41,7 +41,7 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 .badge{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:1px 9px;margin-left:6px;font-size:12px}
 .ranges{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
 .ranges .wrap{display:flex;gap:4px;overflow-x:auto;padding-block:8px}
-.ranges button{flex:none;border:0;background:none;border-radius:6px;padding:0 12px;min-height:38px;font:600 14px "IBM Plex Mono",monospace;color:var(--mute)}
+.ranges button{flex:none;border:0;background:none;border-radius:6px;padding:0 12px;min-height:38px;font:600 14px "Inter",system-ui,sans-serif;color:var(--mute)}
 .ranges button[aria-pressed=true]{background:var(--rc,var(--up));color:var(--bg)}
 .ranges button:hover:not([aria-pressed=true]){color:var(--ink)}
 </style>
@@ -58,12 +58,16 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 .main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);padding-block:22px 40px}
 @media(max-width:960px){.main{grid-template-columns:minmax(0,1fr)}}
 .back{border:0;background:none;padding:0;min-height:32px;color:var(--mute);font-size:14px}
-.big{font:600 clamp(34px,5vw,48px)/1.05 "IBM Plex Mono",monospace;margin:4px 0 2px}
-.chgline{font:500 15px "IBM Plex Mono",monospace}
+.big{font:500 clamp(34px,5vw,46px)/1.05 "Inter",system-ui,sans-serif;letter-spacing:-.03em;margin:4px 0 2px}
+.chgline{font:500 15px "Inter",system-ui,sans-serif}
 .fig{position:relative;height:clamp(240px,36vw,340px);margin:14px 0 6px}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.tip{position:absolute;top:-4px;transform:translateX(-50%);font:500 12px "IBM Plex Mono",monospace;color:var(--mute);white-space:nowrap;pointer-events:none}
-.tip.card{font:13px/1.4 "IBM Plex Sans",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;box-shadow:0 6px 18px rgb(0 0 0/.12);z-index:3}
+.tip{position:absolute;top:-4px;transform:translateX(-50%);font:500 12px "Inter",system-ui,sans-serif;color:var(--mute);white-space:nowrap;pointer-events:none}
+.tip.card{font:13px/1.4 "Inter",system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;box-shadow:0 6px 18px rgb(0 0 0/.12);z-index:3}
 .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:1px}
+.av{position:relative;display:inline-grid;place-items:center;flex:none;width:var(--s,26px);height:var(--s,26px);border-radius:50%;overflow:hidden;background:var(--card);box-shadow:0 0 0 2px var(--c,var(--line));vertical-align:middle;font-size:calc(var(--s,26px)*.38);font-weight:600;color:var(--mute)}
+.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.who{display:flex;align-items:center;gap:10px}
+table.stand tbody tr{cursor:pointer}table.stand td{padding:9px 6px}
 table.roster{margin-top:8px}table.roster tbody tr{cursor:default}table.roster tbody tr:hover{background:none}
 table.roster td{padding:7px 6px;font-size:14px}table.roster tr.grp td{font-size:12px;font-weight:600;color:var(--mute);padding-top:14px;text-align:left;border-bottom:1px solid var(--ink)}
 .legend{font-size:12.5px;color:var(--mute);margin:0 0 8px}
@@ -78,29 +82,30 @@ table.roster td{padding:7px 6px;font-size:14px}table.roster tr.grp td{font-size:
 
 <style>
 table{width:100%;border-collapse:collapse;margin-top:18px}
-th{font:500 12px "IBM Plex Sans",sans-serif;color:var(--mute);text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{font:500 12px "Inter",system-ui,sans-serif;color:var(--mute);text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
 th:nth-child(-n+2){text-align:left}
 td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:right}
 td:nth-child(-n+2){text-align:left}
 tbody tr{cursor:pointer}tbody tr:hover,tbody tr.sel{background:var(--card)}
-.tk{font:600 15px "IBM Plex Mono",monospace;display:block}.nm{font-size:13px;color:var(--mute);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:24ch}
+.tk{font:600 15px "Inter",system-ui,sans-serif;display:block}.nm{font-size:13px;color:var(--mute);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:24ch}
 .chip{display:inline-block;min-width:44px;text-align:center;border-radius:5px;padding:1px 7px;font-size:12.5px;font-weight:600;color:var(--bg)}
 .chip.Buy{background:var(--up)}.chip.Sell{background:var(--dn)}.chip.Hold{background:var(--hold)}
 @media(max-width:600px){.hs{display:none}td,th{padding:9px 4px}}
 </style>
     <h2 style="font-size:20px;margin-top:26px">All stocks</h2>
     <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Stock</th><th>Price</th><th id="chgh">Change</th><th class="hs">Trend</th><th>Rating</th><th class="hs">Record</th></tr></thead><tbody id="board"></tbody></table></div>
+    <div id="stand"></div>
   </section>
 
 <style>
 aside>section{border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:18px}
 aside h3{font-size:17px;margin-bottom:10px}
 .rate{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
-.ring{font:600 30px "IBM Plex Mono",monospace;line-height:1}.ring small{display:block;font:500 13px "IBM Plex Sans";color:var(--mute);margin-top:4px}
+.ring{font:600 30px "Inter",system-ui,sans-serif;line-height:1}.ring small{display:block;font:500 13px "Inter";color:var(--mute);margin-top:4px}
 .rb{display:grid;grid-template-columns:3em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:13px;margin:5px 0}
 .rb div{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.rb i{display:block;height:100%}
 .votes{list-style:none;padding:0;margin:14px 0 0}.votes li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.votes small{grid-column:1/-1;color:var(--mute);font-size:13px}
-.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.kv small{display:block;color:var(--mute);font-size:12.5px}.kv b{font:600 19px "IBM Plex Mono",monospace}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.kv small{display:block;color:var(--mute);font-size:12.5px}.kv b{font:600 19px "Inter",system-ui,sans-serif}
 .drv{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.6em;gap:8px;align-items:center;font-size:13.5px;margin:6px 0}
 .drv .bar{height:9px;background:var(--line);position:relative;border-radius:2px}.drv .bar i{position:absolute;top:0;bottom:0}.drv .bar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--mute)}
 .drv span:last-child{text-align:right}
@@ -108,9 +113,9 @@ aside h3{font-size:17px;margin-bottom:10px}
 .inj{font-size:11px;font-weight:600;color:var(--dn);margin-left:5px}
 .ev{padding:10px 0;border-top:1px solid var(--line);font-size:14px}.ev:first-child{border-top:0}
 .ev .k{font-size:11.5px;font-weight:600;text-transform:capitalize;color:var(--mute)}
-.ev .imp{float:right;margin-left:10px;font:500 13px "IBM Plex Mono",monospace}
+.ev .imp{float:right;margin-left:10px;font:500 13px "Inter",system-ui,sans-serif}
 .ev a{text-decoration:none}.ev a:hover{text-decoration:underline}
-.tag{font:600 12px "IBM Plex Mono",monospace;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:4px;cursor:pointer;background:none}
+.tag{font:600 12px "Inter",system-ui,sans-serif;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:4px;cursor:pointer;background:none}
 .empty{color:var(--mute);font-size:14px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}.tabs button{border:1px solid var(--line);background:none;border-radius:20px;padding:0 12px;min-height:34px;font-size:13px}.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .art{display:block;text-decoration:none;padding:10px 8px;margin:0 -8px;border-radius:6px;border-top:1px solid var(--line)}.art:hover{background:var(--card)}
@@ -123,7 +128,7 @@ aside h3{font-size:17px;margin-bottom:10px}
 #tune{border-top:1px solid var(--line);padding-block:26px 50px}
 .w{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 28px;margin:14px 0}
 .w label{display:grid;grid-template-columns:minmax(0,1fr) 3em;font-size:14px}.w input{grid-column:1/-1;width:100%;accent-color:var(--up);min-height:28px}
-textarea{width:100%;font:13px "IBM Plex Mono",monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:10px;min-height:64px}
+textarea{width:100%;font:13px "Inter",system-ui,sans-serif;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:10px;min-height:64px}
 .btn{border:0;background:var(--ink);color:var(--bg);border-radius:6px;min-height:44px;padding:0 18px;font-weight:600}
 </style>
 <section id="tune" class="wrap" hidden></section>
@@ -152,9 +157,12 @@ const T = L.teams, byR = Object.fromEntries(T.map(t => [String(t.rid), t]));
 const anchor = L.updated;
 W = { ...L.weights };
 
+const SC = L.scale || 100;
+let BENCH = L.bench ?? 0.5;
 function reprice() {
-  const p = M.priceTeams(T, W), g = M.priceTeams(T, L.targetWeights);
-  T.forEach(t => { cur[t.rid] = TUNE ? p[t.rid].price : t.price; tgt[t.rid] = g[t.rid].price; t.zz = p[t.rid].z; });
+  if (TUNE) T.forEach(t => { if (t.roster) t.raw.value = t.roster.reduce((a, p) => a + p.v * (p.slot === 'Starter' ? 1 : BENCH), 0); });
+  const p = M.priceTeams(T, W, SC), g = M.priceTeams(T, L.targetWeights || M.DEFAULTS.TARGET, SC);
+  T.forEach(t => { const q = p[t.rid]; cur[t.rid] = TUNE ? q.price : t.price; tgt[t.rid] = g[t.rid].price; t.zz = q.z; t.bb = TUNE || t.base == null ? q.base : t.base; t.aa = TUNE || t.adj == null ? q.adj : t.adj; });
 }
 const ms = () => M.RANGES.find(r => r[0] === range)[1];
 function series(rid) { return H.snaps.filter(s => s.p[rid] != null).map(s => ({ t: s.t, v: s.p[rid], s: s.s })); }
@@ -203,7 +211,7 @@ function spark(rid) {
 function board() {
   $('#chgh').textContent = range;
   const rows = [...T].sort((a, b) => cur[b.rid] - cur[a.rid]);
-  $('#board').innerHTML = rows.map((t, i) => { const c = change(t.rid)?.pct, r = rating(t); return `<tr data-r="${t.rid}" tabindex="0" class="${view == t.rid ? 'sel' : ''}"><td class="mute">${i + 1}</td><td><span class="tk"><i class="sw" style="background:${colorOf(t.rid)}"></i>${esc(t.sym)}</span><span class="nm">${esc(t.name)}</span></td><td class="num">${fmt(cur[t.rid])}</td><td class="num ${cls(c)}">${arrow(c)}</td><td class="hs">${spark(t.rid)}</td><td><span class="chip ${r.rating}">${r.rating}</span></td><td class="num hs">${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}</td></tr>`; }).join('');
+  $('#board').innerHTML = rows.map((t, i) => { const c = change(t.rid)?.pct, r = rating(t); return `<tr data-r="${t.rid}" tabindex="0" class="${view == t.rid ? 'sel' : ''}"><td class="mute">${i + 1}</td><td><div class="who">${av(t, 28)}<div><span class="tk">${esc(t.sym)}</span><span class="nm">${esc(t.name)}</span></div></div></td><td class="num">${fmt(cur[t.rid])}</td><td class="num ${cls(c)}">${arrow(c)}</td><td class="hs">${spark(t.rid)}</td><td><span class="chip ${r.rating}">${r.rating}</span></td><td class="num hs">${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}</td></tr>`; }).join('');
 }
 
 function events(rid) {
@@ -227,7 +235,7 @@ function headMarket() {
 function headTeam(t) {
   const c = change(t.rid);
   $('#head').innerHTML = `<button class="back" data-go="">← All stocks</button>
-    <h2 style="font-size:20px;margin-top:4px">${esc(t.sym)} ${t.name !== t.sym ? `<span class="mute" style="font-weight:500">${esc(t.name)}</span>` : ''}</h2>
+    <div class="who" style="margin-top:6px">${av(t, 48)}<div><h2 style="font-size:22px">${esc(t.sym)} ${t.name !== t.sym ? `<span class="mute" style="font-weight:500">${esc(t.name)}</span>` : ''}</h2><div class="mute" style="font-size:13px">${esc(t.owner ? '@' + t.owner : '')}</div></div></div>
     <div class="big" id="bigp">${fmt(cur[t.rid])}</div>
     <div class="chgline ${cls(c?.pct)}" id="bigc">${c ? `${c.abs >= 0 ? '+' : '−'}${fmt(Math.abs(c.abs))} (${c.pct >= 0 ? '+' : '−'}${Math.abs(c.pct).toFixed(2)}%)` : '—'} <span class="mute">${RLAB[range]}</span></div>`;
 }
@@ -235,6 +243,8 @@ function headTeam(t) {
 const PAL = ['#2f6fde', '#e0522d', '#18a058', '#9b51e0', '#c99400', '#0fa3b1', '#e83e8c', '#6b8e23', '#f08c00', '#5c6bc0', '#a1665e', '#00897b', '#d81b60', '#3949ab'];
 const colorOf = rid => PAL[[...T].sort((a, b) => a.rid - b.rid).findIndex(t => String(t.rid) === String(rid)) % PAL.length];
 let geo = null;
+const initials = n => String(n || '?').replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+const av = (t, size = 26) => `<span class="av" style="--s:${size}px;--c:${colorOf(t.rid)}" aria-hidden="true">${esc(initials(t.name))}${t.avatar && /^https:/.test(t.avatar) ? `<img src="${esc(t.avatar)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
 function chart() {
   const svg = $('#chart'), Wd = svg.clientWidth, Ht = svg.clientHeight, ids = view == null ? T.map(t => t.rid) : [view];
   const sets = ids.map(rid => [rid, windowed(rid)]).filter(x => x[1].length > 1);
@@ -246,7 +256,7 @@ function chart() {
   const X = t => (t - t0) / ((t1 - t0) || 1) * (Wd - RM - 8) + 4, Y = v => 14 + (hi - v) / (hi - lo) * (Ht - 30);
   const path = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
   let out = '';
-  if (lo < 100 && hi > 100) out += `<line x1="0" x2="${Wd - RM}" y1="${Y(100)}" y2="${Y(100)}" stroke="currentColor" opacity=".25" stroke-dasharray="2 5"/><text x="4" y="${Y(100) - 5}" font-size="11" fill="currentColor" opacity=".5">100 = league avg</text>`;
+  if (lo < SC && hi > SC) out += `<line x1="0" x2="${Wd - RM}" y1="${Y(SC)}" y2="${Y(SC)}" stroke="currentColor" opacity=".25" stroke-dasharray="2 5"/><text x="4" y="${Y(SC) - 5}" font-size="11" fill="currentColor" opacity=".5">${SC} = league avg roster value</text>`;
   const live = H.fullSince;
   if (live && live > t0 && live < t1) out += `<line x1="${X(live)}" x2="${X(live)}" y1="4" y2="${Ht - 14}" stroke="currentColor" opacity=".2"/><text x="${X(live) > Wd - RM - 90 ? X(live) - 4 : X(live) + 4}" text-anchor="${X(live) > Wd - RM - 90 ? 'end' : 'start'}" y="12" font-size="11" fill="currentColor" opacity=".55">Live tracking →</text>`;
   const order = market && hover != null ? [...sets.filter(s => s[0] != hover), ...sets.filter(s => s[0] == hover)] : sets;
@@ -265,7 +275,7 @@ function chart() {
     for (let i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + 13);
     const over = labs.length ? labs.at(-1).y - (Ht - 6) : 0; if (over > 0) labs.forEach(l => l.y -= over);
     for (let i = labs.length - 2; i >= 0; i--) labs[i].y = Math.min(labs[i].y, labs[i + 1].y - 13);
-    for (const l of labs) out += `<circle cx="${l.x}" cy="${Y(sets.find(s => s[0] == l.rid)[1].at(-1).v)}" r="3" fill="${colorOf(l.rid)}"/><text x="${Wd - RM + 6}" y="${l.y + 4}" font-size="11.5" font-weight="${hover == l.rid ? 700 : 600}" fill="${colorOf(l.rid)}" opacity="${hover == null || hover == l.rid ? 1 : .35}" data-go="${l.rid}" style="cursor:pointer;font-family:'IBM Plex Mono',monospace">${esc(byR[l.rid].sym)}</text>`;
+    for (const l of labs) out += `<circle cx="${l.x}" cy="${Y(sets.find(s => s[0] == l.rid)[1].at(-1).v)}" r="3" fill="${colorOf(l.rid)}"/><text x="${Wd - RM + 6}" y="${l.y + 4}" font-size="11.5" font-weight="${hover == l.rid ? 700 : 600}" fill="${colorOf(l.rid)}" opacity="${hover == null || hover == l.rid ? 1 : .35}" data-go="${l.rid}" style="cursor:pointer;font-family:'Inter',system-ui,sans-serif">${esc(byR[l.rid].sym)}</text>`;
   }
   out += `<line id="xh" y1="0" y2="${Ht}" stroke="currentColor" opacity="0" stroke-width="1"/>`;
   svg.innerHTML = out;
@@ -335,8 +345,10 @@ function sideTeam(t) {
     <section><h3>Perceived value</h3><div class="kv">
       <div><small>Long-term price target</small><b>${fmt(tgt[t.rid])}</b></div><div><small>Upside to target</small><b class="${cls(gap)}">${arrow(gap)}</b></div>
       <div><small>Schedule luck</small><b class="${cls(-(t.luck ?? 0))}">${t.luck == null ? '—' : (t.luck >= 0 ? '+' : '') + t.luck.toFixed(1) + ' W'}</b></div><div><small>Record · PPG</small><b>${t.wins}-${t.losses} · ${fmt(t.raw.prod, 1)}</b></div></div>
-      <p class="mute" style="font-size:12.5px;margin:10px 0 0">Target prices the roster on dynasty value, picks and age only: what it is worth once this season stops mattering.</p></section>
-    <section><h3>What drives the price</h3>${M.FACTORS.map(f => { const z = t.zz?.[f.k], w = z == null ? 0 : Math.min(50, Math.abs(z) * 20); return `<div class="drv" title="${esc(f.tip)}"><span>${esc(f.name)}</span><div class="bar"><i style="${z >= 0 ? 'left' : 'right'}:50%;width:${w}%;background:var(--${z >= 0 ? 'up' : 'dn'})"></i></div><span class="num">${raw[f.k]}</span></div>`; }).join('')}</section>
+      <p class="mute" style="font-size:12.5px;margin:10px 0 0">Target keeps the same roster value but adjusts only for draft picks and age: what the team is worth once this season stops mattering.</p></section>
+    <section><h3>What drives the price</h3>
+      <div class="kv" style="margin-bottom:12px"><div><small>Roster value base</small><b>${fmt(t.bb)}</b></div><div><small>Season adjustment</small><b class="${cls(t.aa)}">${t.aa == null ? '—' : (t.aa >= 0 ? '+' : '−') + Math.abs(t.aa * 100).toFixed(1) + '%'}</b></div></div>
+      <p class="mute" style="font-size:12.5px;margin:0 0 10px">Price = base × (1 + adjustment). Base is ${SC} × this roster's trade value ÷ the league average. The bars below build the adjustment (capped at ±${W.cap ?? 15}%).</p>${M.FACTORS.map(f => { const z = t.zz?.[f.k], w = z == null ? 0 : Math.min(50, Math.abs(z) * 20); return `<div class="drv" title="${esc(f.tip)}"><span>${esc(f.name)}</span><div class="bar"><i style="${z >= 0 ? 'left' : 'right'}:50%;width:${w}%;background:var(--${z >= 0 ? 'up' : 'dn'})"></i></div><span class="num">${raw[f.k]}</span></div>`; }).join('')}</section>
     <section><h3>Why it moved · ${range}</h3>${ev.length ? ev.map(e => evHTML(e, t.rid)).join('') : '<p class="empty">No news on this roster in this window.</p>'}</section>
     <section><h3>Most valuable players</h3><ul class="list">${t.top.slice(0, 5).map(a => `<li><span>${esc(a.name)} <span class="mute">${esc(a.pos)} · ${esc(a.nfl)}</span>${a.inj ? `<span class="inj">${esc(a.inj)}</span>` : ''}</span><span class="num">${fmt(a.v, 0)} <span class="${cls(a.t30)}" title="30-day trade value trend">${a.t30 ? (a.t30 > 0 ? '▲' : '▼') : ''}</span></span></li>`).join('')}</ul></section>
     <section><h3>Picks, next three drafts</h3><p style="margin:0;font-size:14px">${t.picks.map(p => `${p.y} ${ord(p.rd)}${p.from ? ` <span class="mute">(via ${esc(byR[p.from]?.sym || '#' + p.from)})</span>` : ''}`).join(' · ') || 'None'}</p></section>`;
@@ -345,23 +357,35 @@ function sideTeam(t) {
 function tunePanel() {
   if (!TUNE) return;
   const box = $('#tune'); box.hidden = false;
+  const ctl = [['cap', 'Adjustment cap (±%)', 0, 40, W.cap ?? 15], ['bench', 'Bench weight (%)', 0, 100, Math.round(BENCH * 100)],
+    ...M.ADJ.map(k => [k, M.FACTORS.find(f => f.k === k).name + ' (mix)', 0, 80, W[k] || 0])];
   box.innerHTML = `<h2 style="font-size:20px">Tune the model <span class="mute" style="font-size:14px;font-weight:400">(only you see this; it changes nothing for anyone else)</span></h2>
-    <p class="mute" style="max-width:70ch">These are the <b>${L.stage === 'in' ? 'in-season' : 'offseason'}</b> weights. Current prices and ratings update as you drag; saved history does not. When the board looks right, copy the line below into <b>config.js</b> on GitHub (replace the <code>${L.stage}:</code> line) and commit. Everyone sees it after the next update.</p>
-    <div class="w">${M.FACTORS.map(f => `<label>${esc(f.name)}<span class="num" id="wv-${f.k}">${W[f.k] || 0}</span><input type="range" min="0" max="80" value="${W[f.k] || 0}" data-k="${f.k}" aria-label="${esc(f.name)} weight"></label>`).join('')}</div>
-    <textarea id="snip" readonly aria-label="Settings line to paste into config.js"></textarea>
-    <p><button class="btn" id="copy">Copy settings line</button> <span class="mute" id="copied"></span></p>`;
-  const snip = () => $('#snip').value = `    ${L.stage}: { ${M.FACTORS.map(f => `${f.k}: ${W[f.k] || 0}`).join(', ')} },`;
+    <p class="mute" style="max-width:72ch">Price = ${SC} × (roster value ÷ league average) × (1 + adjustment). These are the <b>${L.stage === 'in' ? 'in-season' : 'offseason'}</b> adjustment settings. Prices and ratings update as you drag; saved history does not. When it looks right, copy the lines below into <b>config.js</b> on GitHub (replace the <code>${L.stage}:</code> line and the <code>BENCH_WEIGHT</code> line) and commit.</p>
+    <div class="w">${ctl.map(([k, n, lo, hi, v]) => `<label>${esc(n)}<span class="num" id="wv-${k}">${v}</span><input type="range" min="${lo}" max="${hi}" value="${v}" data-k="${k}" aria-label="${esc(n)}"></label>`).join('')}</div>
+    <textarea id="snip" readonly aria-label="Settings lines to paste into config.js"></textarea>
+    <p><button class="btn" id="copy">Copy settings lines</button> <span class="mute" id="copied"></span></p>`;
+  const snip = () => $('#snip').value = `    ${L.stage}: { cap: ${W.cap ?? 15}, ${M.ADJ.map(k => `${k}: ${W[k] || 0}`).join(', ')} },\n  BENCH_WEIGHT: ${BENCH},`;
   snip();
-  box.addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; W[k] = +e.target.value; $('#wv-' + k).textContent = W[k]; snip(); render(); });
+  box.addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; const v = +e.target.value; if (k === 'bench') BENCH = v / 100; else W[k] = v; $('#wv-' + k).textContent = v; snip(); render(); });
   $('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#snip').value); $('#copied').textContent = 'Copied.'; } catch (e) { $('#snip').select(); $('#copied').textContent = 'Select and copy manually.'; } });
 }
 
+function standings() {
+  if (view != null) { $('#stand').innerHTML = ''; return; }
+  const pfOf = t => t.pf ?? 0;
+  const rows = [...T].sort((a, b) => b.wins - a.wins || a.losses - b.losses || pfOf(b) - pfOf(a));
+  const lead = rows[0];
+  $('#stand').innerHTML = `<h2 style="font-size:20px;margin-top:30px">League standings</h2>
+    <div style="overflow-x:auto"><table class="stand"><thead><tr><th>#</th><th>Team</th><th>Record</th><th>GB</th><th>PF</th><th class="hs">PA</th><th class="hs">All-play</th><th class="hs">Luck</th><th class="hs">Streak</th></tr></thead><tbody>${
+    rows.map((t, i) => { const gb = ((lead.wins - t.wins) + (t.losses - lead.losses)) / 2; return `<tr data-r="${t.rid}" tabindex="0"><td class="mute">${i + 1}</td><td><div class="who">${av(t, 26)}<div><span class="tk" style="font-size:14px">${esc(t.name)}</span><span class="nm">${esc(t.sym)}${t.owner ? ' · @' + esc(t.owner) : ''}</span></div></div></td><td class="num">${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}</td><td class="num mute">${gb ? gb.toFixed(1).replace('.0', '') : '—'}</td><td class="num">${fmt(t.pf, 1)}</td><td class="num hs">${t.pa ? fmt(t.pa, 1) : '—'}</td><td class="num hs">${t.raw.allplay == null ? '—' : (t.raw.allplay * 100).toFixed(0) + '%'}</td><td class="num hs ${cls(t.luck == null ? null : -t.luck)}">${t.luck == null ? '—' : (t.luck >= 0 ? '+' : '') + t.luck.toFixed(1)}</td><td class="num hs">${esc(t.streak || '—')}</td></tr>`; }).join('')}</tbody></table></div>
+    <p class="mute" style="font-size:12.5px">Luck = actual wins minus the wins its weekly scores would earn against the whole league. Positive means it has been lucky.</p>`;
+}
 function render() {
   reprice();
   const rc = T.map(t => change(t.rid)?.pct).filter(x => x != null);
   const t = view != null ? byR[view] : null, c = t ? change(t.rid)?.pct : rc.reduce((a, b) => a + b, 0);
   document.documentElement.style.setProperty('--rc', c == null || c >= 0 ? 'var(--up)' : 'var(--dn)');
-  rangesBar(); tape(); board();
+  rangesBar(); tape(); board(); standings();
   if (t) { headTeam(t); sideTeam(t); $('#why').innerHTML = rosterHTML(t); } else { headMarket(); sideMarket(); $('#why').innerHTML = ''; }
   chart();
 }
@@ -370,7 +394,7 @@ const go = rid => { location.hash = rid === '' || rid == null ? '' : 'team-' + r
 
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-r]'); if (r && r.closest('#ranges')) { range = r.dataset.r; store.set('lx:range', range); render(); return; }
-  const row = e.target.closest('#board tr[data-r]'); if (row) { go(row.dataset.r); return; }
+  const row = e.target.closest('#board tr[data-r], #stand tr[data-r]'); if (row) { go(row.dataset.r); return; }
   const tb = e.target.closest('[data-tab]'); if (tb) { artTab = tb.dataset.tab; $('#arts').innerHTML = artHTML(); return; }
   const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
 });
