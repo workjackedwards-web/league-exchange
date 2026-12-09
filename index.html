@@ -14,7 +14,7 @@
    LAYOUT: tape, header, range bar, chart + board left, ratings / news right. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0f11);--card:light-dark(#f6f7f8,#17191c);--ink:light-dark(#111315,#eef0f2);--mute:light-dark(#6b7177,#8d949b);--line:light-dark(#e4e6e8,#2a2d31);--up:light-dark(#0a9e3b,#21ce55);--dn:light-dark(#e04a12,#ff6a2b);--hold:light-dark(#8a8f95,#9aa1a8)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter",system-ui,sans-serif;font-feature-settings:"tnum" 1;letter-spacing:-.011em;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3,h4{margin:0;line-height:1.1;text-wrap:balance}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -48,7 +48,8 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 <div class="tape" id="tape" aria-label="Price ticker"><div class="run">Loading prices…</div></div>
 <div class="wrap">
   <header>
-    <div><h1 id="lname">League Stock Exchange</h1><div class="meta" id="meta"></div></div>
+    <div><h1 id="lname">League Stock Exchange</h1><div class="meta" id="meta"></div>
+      <nav class="pages" aria-label="Pages"><a href="#" data-page="market">Market</a><a href="#log" data-page="log">League log</a></nav></div>
     <div class="meta" id="feeds"></div>
   </header>
 </div>
@@ -58,6 +59,12 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 .main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);padding-block:22px 40px}
 @media(max-width:960px){.main{grid-template-columns:minmax(0,1fr)}}
 .back{border:0;background:none;padding:0;min-height:32px;color:var(--mute);font-size:14px}
+.pages{display:flex;gap:6px;margin-top:12px}.pages a{text-decoration:none;font-weight:600;font-size:15px;padding:6px 14px;border-radius:999px;color:var(--mute)}.pages a[aria-current=page]{background:var(--ink);color:var(--bg)}.pages a:hover:not([aria-current]){color:var(--ink)}
+#logpage{padding-bottom:60px}.logbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:26px 0 6px}.logbar .tabs{margin:0}
+.logbar select,.logbar input{min-height:38px;border:1px solid var(--line);border-radius:999px;padding:0 14px;font:inherit;font-size:14px;background:var(--bg);color:var(--ink)}
+h4.day{font-size:13px;color:var(--mute);margin:22px 0 8px;font-weight:600}
+details.draft{border-top:1px solid var(--line);margin-top:30px;padding-top:16px}details.draft summary{cursor:pointer;list-style:none}details.draft summary::-webkit-details-marker{display:none}
+.matchup{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0 4px}.matchup .sc{font-size:26px;font-weight:600;letter-spacing:-.02em}.matchup .vs{color:var(--mute);font-size:13px}
 .big{font:500 clamp(34px,5vw,46px)/1.05 "Inter",system-ui,sans-serif;letter-spacing:-.03em;margin:4px 0 2px}
 .chgline{font:500 15px "Inter",system-ui,sans-serif}
 .fig{position:relative;height:clamp(240px,36vw,340px);margin:14px 0 6px}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -94,6 +101,7 @@ tbody tr{cursor:pointer}tbody tr:hover,tbody tr.sel{background:var(--card)}
 </style>
     <h2 style="font-size:20px;margin-top:26px">All stocks</h2>
     <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Stock</th><th>Price</th><th id="chgh">Change</th><th class="hs">Trend</th><th>Rating</th><th class="hs">Record</th></tr></thead><tbody id="board"></tbody></table></div>
+    <div id="moves"></div>
     <div id="stand"></div>
   </section>
 
@@ -117,12 +125,22 @@ aside h3{font-size:17px;margin-bottom:10px}
 .ev a{text-decoration:none}.ev a:hover{text-decoration:underline}
 .tag{font:600 12px "Inter",system-ui,sans-serif;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:4px;cursor:pointer;background:none}
 .empty{color:var(--mute);font-size:14px}
+.mhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.moves{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.move{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+.mvh{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;margin-bottom:6px}.mvh .k{font-weight:600}
+.mvs+.mvs{border-top:1px dashed var(--line);margin-top:8px;padding-top:8px}
+.tag2{border:0;background:none;padding:0;margin:0 0 4px;font-weight:600;cursor:pointer;gap:8px}.tag2:hover span{text-decoration:underline}
+.mv{padding-left:2px;line-height:1.5}.mv b{display:inline-block;width:14px}.mv .mute{font-size:12.5px}
+.newp{font-size:11px;font-weight:600;color:var(--up);margin-left:6px}
+.fresh{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9;border:0;border-radius:999px;background:var(--ink);color:var(--bg);padding:12px 20px;font-weight:600;box-shadow:0 8px 24px rgb(0 0 0/.25)}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}.tabs button{border:1px solid var(--line);background:none;border-radius:20px;padding:0 12px;min-height:34px;font-size:13px}.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .art{display:block;text-decoration:none;padding:10px 8px;margin:0 -8px;border-radius:6px;border-top:1px solid var(--line)}.art:hover{background:var(--card)}
 .art .at{display:block;font-size:14.5px;font-weight:500}.art:hover .at{text-decoration:underline}.art .as{display:flex;gap:6px;font-size:12.5px;color:var(--mute);margin-top:2px}.art .go{margin-left:auto;opacity:0;font-weight:600;color:var(--ink)}.art:hover .go,.art:focus-visible .go{opacity:1}
 </style>
   <aside id="side"></aside>
 </main>
+<section id="logpage" class="wrap" hidden></section>
 
 <style>
 #tune{border-top:1px solid var(--line);padding-block:26px 50px}
@@ -154,6 +172,7 @@ catch (e) {
   $('#tape').innerHTML = '<div class="run">Market closed: waiting for the first update</div>'; $('#fig').hidden = true; return;
 }
 const T = L.teams, byR = Object.fromEntries(T.map(t => [String(t.rid), t]));
+const MV0 = await getJSON('data/moves.json').catch(() => ({ items: [] }));
 const anchor = L.updated;
 W = { ...L.weights };
 
@@ -243,6 +262,30 @@ function headTeam(t) {
 const PAL = ['#2f6fde', '#e0522d', '#18a058', '#9b51e0', '#c99400', '#0fa3b1', '#e83e8c', '#6b8e23', '#f08c00', '#5c6bc0', '#a1665e', '#00897b', '#d81b60', '#3949ab'];
 const colorOf = rid => PAL[[...T].sort((a, b) => a.rid - b.rid).findIndex(t => String(t.rid) === String(rid)) % PAL.length];
 let geo = null;
+function niceTicks(lo, hi, n) {
+  const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw || 1)), step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw) || mag * 10;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6)); return out;
+}
+const fmtTick = (v, ts) => { const st = ts.length > 1 ? ts[1] - ts[0] : 1; return v.toFixed(st < 1 ? (st < 0.1 ? 2 : 1) : 0); };
+function timeTicks(t0, t1, max) {
+  const H1 = 3600e3, D1 = 86400e3, span = t1 - t0;
+  const steps = [[15 * 60e3, 'm'], [30 * 60e3, 'm'], [H1, 'h'], [2 * H1, 'h'], [3 * H1, 'h'], [6 * H1, 'h'], [12 * H1, 'h'], [D1, 'd'], [2 * D1, 'd'], [7 * D1, 'w'], [14 * D1, 'w'], [1, 'M'], [2, 'M'], [3, 'M'], [6, 'M'], [12, 'M']];
+  for (const [st, u] of steps) {
+    const out = [];
+    if (u === 'M') { const d = new Date(t0); d.setDate(1); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() + 1); while (d.getMonth() % st) d.setMonth(d.getMonth() + 1); for (; d.getTime() <= t1; d.setMonth(d.getMonth() + st)) out.push(d.getTime()); }
+    else { const d = new Date(t0); if (u === 'm') { d.setMinutes(Math.floor(d.getMinutes() / (st / 60e3)) * (st / 60e3), 0, 0); } else if (u === 'h') { const k = st / H1; d.setMinutes(0, 0, 0); d.setHours(Math.floor(d.getHours() / k) * k); } else { d.setHours(0, 0, 0, 0); if (u === 'w') d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); }
+      for (let t = d.getTime(); t <= t1; t += st) if (t >= t0) out.push(t); }
+    if (out.length <= max && (out.length >= 2 || u === 'M' && st === 12)) return out;
+    if (span / (u === 'M' ? st * 30 * D1 : st) <= 1) return out;
+  }
+  return [];
+}
+function fmtTime(t, span) {
+  const d = new Date(t);
+  if (span <= 2 * 86400e3) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: d.getMinutes() ? '2-digit' : undefined });
+  if (span <= 60 * 86400e3) return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'short', year: d.getMonth() === 0 ? 'numeric' : undefined });
+}
 const initials = n => String(n || '?').replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 const av = (t, size = 26) => `<span class="av" style="--s:${size}px;--c:${colorOf(t.rid)}" aria-hidden="true">${esc(initials(t.name))}${t.avatar && /^https:/.test(t.avatar) ? `<img src="${esc(t.avatar)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
 function chart() {
@@ -250,15 +293,20 @@ function chart() {
   const sets = ids.map(rid => [rid, windowed(rid)]).filter(x => x[1].length > 1);
   geo = null;
   if (!sets.length) { svg.innerHTML = `<text x="0" y="${Ht / 2}" fill="currentColor" font-size="14" opacity=".6">Not enough history for ${range} yet; the job saves a new price every hour.</text>`; $('#legend').textContent = ''; return; }
-  const market = view == null, RM = market ? (Wd < 520 ? 44 : 56) : 8;
+  const market = view == null, RM = market ? (Wd < 520 ? 44 : 56) : 8, LM = 46, BM = 24;
   const ts = sets.flatMap(s => s[1].map(p => p.t)), vs = sets.flatMap(s => s[1].map(p => p.v));
   const t0 = Math.min(...ts), t1 = Math.max(...ts), pad = (Math.max(...vs) - Math.min(...vs)) * 0.08 || 2, lo = Math.min(...vs) - pad, hi = Math.max(...vs) + pad;
-  const X = t => (t - t0) / ((t1 - t0) || 1) * (Wd - RM - 8) + 4, Y = v => 14 + (hi - v) / (hi - lo) * (Ht - 30);
+  const X = t => (t - t0) / ((t1 - t0) || 1) * (Wd - RM - LM - 8) + LM, Y = v => 10 + (hi - v) / (hi - lo) * (Ht - 10 - BM);
+  // axes: price gridlines on the left, dates along the bottom
+  const yt = niceTicks(lo, hi, Ht < 260 ? 4 : 6), xt = timeTicks(t0, t1, Math.max(2, Math.floor((Wd - LM - RM) / 92)));
+  let axes = yt.map(v => `<line x1="${LM}" x2="${Wd - RM}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".08"/><text x="${LM - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${fmtTick(v, yt)}</text>`).join('');
+  axes += `<line x1="${LM}" x2="${Wd - RM}" y1="${Ht - BM}" y2="${Ht - BM}" stroke="currentColor" opacity=".25"/>`;
+  axes += xt.map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="${Ht - BM}" y2="${Ht - BM + 4}" stroke="currentColor" opacity=".35"/><text x="${X(t)}" y="${Ht - 6}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">${esc(fmtTime(t, t1 - t0))}</text>`).join('');
   const path = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
-  let out = '';
-  if (lo < SC && hi > SC) out += `<line x1="0" x2="${Wd - RM}" y1="${Y(SC)}" y2="${Y(SC)}" stroke="currentColor" opacity=".25" stroke-dasharray="2 5"/><text x="4" y="${Y(SC) - 5}" font-size="11" fill="currentColor" opacity=".5">${SC} = league avg roster value</text>`;
+  let out = axes;
+  if (lo < SC && hi > SC) out += `<line x1="${LM}" x2="${Wd - RM}" y1="${Y(SC)}" y2="${Y(SC)}" stroke="currentColor" opacity=".35" stroke-dasharray="3 4"/><text x="${LM + 4}" y="${Y(SC) - 5}" font-size="11" fill="currentColor" opacity=".55">${SC} = league average</text>`;
   const live = H.fullSince;
-  if (live && live > t0 && live < t1) out += `<line x1="${X(live)}" x2="${X(live)}" y1="4" y2="${Ht - 14}" stroke="currentColor" opacity=".2"/><text x="${X(live) > Wd - RM - 90 ? X(live) - 4 : X(live) + 4}" text-anchor="${X(live) > Wd - RM - 90 ? 'end' : 'start'}" y="12" font-size="11" fill="currentColor" opacity=".55">Live tracking →</text>`;
+  if (live && live > t0 && live < t1) out += `<line x1="${X(live)}" x2="${X(live)}" y1="4" y2="${Ht - BM}" stroke="currentColor" opacity=".2"/><text x="${X(live) > Wd - RM - 90 ? X(live) - 4 : X(live) + 4}" text-anchor="${X(live) > Wd - RM - 90 ? 'end' : 'start'}" y="12" font-size="11" fill="currentColor" opacity=".55">Live tracking →</text>`;
   const order = market && hover != null ? [...sets.filter(s => s[0] != hover), ...sets.filter(s => s[0] == hover)] : sets;
   for (const [rid, pts] of order) {
     const col = market ? colorOf(rid) : (pts.at(-1).v >= pts[0].v ? 'var(--up)' : 'var(--dn)');
@@ -273,20 +321,20 @@ function chart() {
   if (market) { // end-of-line ticker labels, nudged apart so none overlap
     const labs = sets.map(([rid, pts]) => ({ rid, y: Y(pts.at(-1).v), x: X(pts.at(-1).t) })).sort((a, b) => a.y - b.y);
     for (let i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + 13);
-    const over = labs.length ? labs.at(-1).y - (Ht - 6) : 0; if (over > 0) labs.forEach(l => l.y -= over);
+    const over = labs.length ? labs.at(-1).y - (Ht - BM - 2) : 0; if (over > 0) labs.forEach(l => l.y -= over);
     for (let i = labs.length - 2; i >= 0; i--) labs[i].y = Math.min(labs[i].y, labs[i + 1].y - 13);
     for (const l of labs) out += `<circle cx="${l.x}" cy="${Y(sets.find(s => s[0] == l.rid)[1].at(-1).v)}" r="3" fill="${colorOf(l.rid)}"/><text x="${Wd - RM + 6}" y="${l.y + 4}" font-size="11.5" font-weight="${hover == l.rid ? 700 : 600}" fill="${colorOf(l.rid)}" opacity="${hover == null || hover == l.rid ? 1 : .35}" data-go="${l.rid}" style="cursor:pointer;font-family:'Inter',system-ui,sans-serif">${esc(byR[l.rid].sym)}</text>`;
   }
-  out += `<line id="xh" y1="0" y2="${Ht}" stroke="currentColor" opacity="0" stroke-width="1"/>`;
+  out += `<line id="xh" y1="0" y2="${Ht - BM}" stroke="currentColor" opacity="0" stroke-width="1"/>`;
   svg.innerHTML = out;
-  geo = { sets, X, Y, t0, t1, Wd, RM };
+  geo = { sets, X, Y, t0, t1, Wd, RM, LM };
   $('#legend').textContent = (market ? 'Hover a line to see whose it is; click it to open that stock.' : 'Circles mark news on this team.') + (live && live > t0 ? ` Prices before ${new Date(live).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} are rebuilt from your league's transaction log, with player values estimated from startup draft position.` : '');
 }
 function valAt(pts, t) { const j = pts.findIndex(p => p.t >= t); if (j <= 0) return pts[Math.max(0, j)].v ?? pts.at(-1).v; const a = pts[j - 1], b = pts[j]; return a.v + (b.v - a.v) * ((t - a.t) / ((b.t - a.t) || 1)); }
 function onMove(ev) {
   if (!geo) return;
   const svg = $('#chart'), r = svg.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, tip = $('#tip'), xh = $('#xh');
-  const t = geo.t0 + (Math.min(Math.max(x - 4, 0), geo.Wd - geo.RM - 8) / ((geo.Wd - geo.RM - 8) || 1)) * (geo.t1 - geo.t0);
+  const span = geo.Wd - geo.RM - geo.LM - 8, t = geo.t0 + (Math.min(Math.max(x - geo.LM, 0), span) / (span || 1)) * (geo.t1 - geo.t0);
   if (view != null) {
     const pts = geo.sets[0][1]; let best = pts[0]; for (const p of pts) if (Math.abs(geo.X(p.t) - x) < Math.abs(geo.X(best.t) - x)) best = p;
     xh?.setAttribute('x1', geo.X(best.t)); xh?.setAttribute('x2', geo.X(best.t)); xh?.setAttribute('opacity', .35);
@@ -294,7 +342,7 @@ function onMove(ev) {
     $('#bigp').textContent = fmt(best.v); const c = (best.v - pts[0].v) / pts[0].v * 100; $('#bigc').className = 'chgline ' + cls(c); $('#bigc').innerHTML = `${arrow(c)} <span class="mute">${esc(when(best.t))}</span>`;
     return;
   }
-  if (x > geo.Wd - geo.RM) return;
+  if (x > geo.Wd - geo.RM || x < geo.LM) return;
   let near = null, d = 22;
   for (const [rid, pts] of geo.sets) { const dy = Math.abs(geo.Y(valAt(pts, t)) - y); if (dy < d) { d = dy; near = rid; } }
   svg.style.cursor = near != null ? 'pointer' : 'default';
@@ -324,12 +372,113 @@ function sideMarket() {
     <section><h3>This week in the NFL</h3><div id="arts">${artHTML()}</div></section>
     <section><h3>League news · ${range}</h3>${ev.length ? ev.map(e => evHTML(e)).join('') : '<p class="empty">No news on rostered players in this window.</p>'}</section>`;
 }
+// ── live from Sleeper: rosters, lineups and moves straight from the API on page load and every 5 minutes ──
+let LIVE = null, PL = null, MV = MV0, mvFilter = 'all';
+const SLOTLAB = { SUPER_FLEX: 'SF', FLEX: 'FLEX', WRRB_FLEX: 'W/R', REC_FLEX: 'W/T', IDP_FLEX: 'IDP' };
+const plOf = (id, fallback) => { const p = PL?.[id]; return p ? { id, name: p[0], pos: p[1], nfl: p[2], inj: p[3] || null } : fallback || { id, name: /^[A-Z]{2,3}$/.test(id) ? id + ' D/ST' : 'Player ' + id, pos: /^[A-Z]{2,3}$/.test(id) ? 'DEF' : '', nfl: '' }; };
+function toMove(tx) {
+  return { id: String(tx.transaction_id), t: tx.status_updated || tx.created, type: tx.type, rids: tx.roster_ids || [], live: true,
+    adds: Object.entries(tx.adds || {}).map(([id, rid]) => ({ ...plOf(id), rid })), drops: Object.entries(tx.drops || {}).map(([id, rid]) => ({ ...plOf(id), rid })),
+    picks: (tx.draft_picks || []).map(p => ({ season: p.season, round: p.round, from: p.previous_owner_id, to: p.owner_id, orig: p.roster_id })), faab: tx.settings?.waiver_bid ?? null };
+}
+async function pullLive() {
+  const id = L.league.id, wk = Math.max(1, +L.week || 1), S = 'https://api.sleeper.app/v1/league/' + id;
+  try {
+    const weeks = [...new Set([wk - 1, wk, L.stage === 'off' ? 0 : wk])].filter(w => w >= 0);
+    const [rs, mu, ...tx] = await Promise.all([fetch(S + '/rosters').then(r => { if (!r.ok) throw 0; return r.json(); }),
+      L.stage === 'in' ? fetch(`${S}/matchups/${wk}`).then(r => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null),
+      ...weeks.map(w => fetch(`${S}/transactions/${w}`).then(r => r.ok ? r.json() : []).catch(() => []))]);
+    if (!PL) PL = await getJSON('data/players.json').catch(() => ({}));
+    LIVE = { t: Date.now(), week: wk, matchups: mu, rosters: Object.fromEntries(rs.map(r => [String(r.roster_id), r])), moves: tx.flat().filter(x => x && x.status === 'complete' && ['trade', 'waiver', 'free_agent', 'commissioner'].includes(x.type)).map(toMove) };
+  } catch (e) { LIVE = LIVE?.rosters ? LIVE : { failed: Date.now() }; }
+  if (location.hash === '#log') { renderLog(); return; }
+  if (view != null) { const t = byR[view]; if (t) { $('#why').innerHTML = rosterHTML(t); $('#tmoves').innerHTML = movesHTML(t.rid, 8); } }
+  else moves();
+}
+const allMoves = () => { const m = new Map(); for (const x of MV.items || []) m.set(String(x.id), x); for (const x of LIVE?.moves || []) m.set(String(x.id), x); return [...m.values()].sort((a, b) => b.t - a.t); };
+const liveNote = () => LIVE?.rosters ? `<span class="badge"><span class="up">●</span> Live from Sleeper · checked ${esc(ago(LIVE.t))}</span>` : LIVE?.failed ? `<span class="badge"><span class="dn">●</span> Sleeper unreachable · showing last update</span>` : '<span class="badge">Checking Sleeper…</span>';
+function moveCard(m, rid) {
+  const kind = m.type === 'trade' ? 'Trade' : m.type === 'waiver' ? `Waiver${m.faab != null ? ' · $' + m.faab : ''}` : m.type === 'commissioner' ? 'Commissioner' : 'Free agent';
+  const sides = (m.type === 'trade' ? m.rids : [...new Set([...m.adds, ...m.drops].map(p => p.rid))]).filter(r => rid == null || String(r) === String(rid));
+  const line = (p, sign) => `<div class="mv ${sign === '+' ? 'up' : 'dn'}"><b>${sign}</b> ${esc(p.name)} <span class="mute">${esc(p.pos)}${p.nfl ? ' · ' + esc(p.nfl) : ''}</span></div>`;
+  const pk = (p, sign) => `<div class="mv ${sign === '+' ? 'up' : 'dn'}"><b>${sign}</b> ${esc(p.season)} round ${esc(p.round)} pick <span class="mute">(${esc(byR[p.orig]?.sym || '#' + p.orig)}'s)</span></div>`;
+  return `<div class="move"><div class="mvh"><span class="k">${esc(kind)}</span><span class="mute">${esc(when(m.t))}</span></div>${sides.map(r => { const t = byR[r]; return `<div class="mvs">${t ? `<button class="who tag2" data-go="${t.rid}">${av(t, 22)}<span>${esc(t.name)}</span></button>` : ''}${m.adds.filter(p => String(p.rid) === String(r)).map(p => line(p, '+')).join('')}${m.picks.filter(p => String(p.to) === String(r)).map(p => pk(p, '+')).join('')}${m.drops.filter(p => String(p.rid) === String(r) && m.type !== 'trade').map(p => line(p, '−')).join('')}${m.type === 'trade' ? m.drops.filter(p => String(p.rid) === String(r)).map(p => line(p, '−')).join('') + m.picks.filter(p => String(p.from) === String(r)).map(p => pk(p, '−')).join('') : ''}</div>`; }).join('')}</div>`;
+}
+function movesHTML(rid, n) {
+  const list = allMoves().filter(m => rid == null ? (mvFilter === 'all' || m.type === mvFilter || (mvFilter === 'waiver' && m.type === 'free_agent')) : (m.rids || []).map(String).includes(String(rid)) || [...m.adds, ...m.drops].some(p => String(p.rid) === String(rid))).slice(0, n);
+  return list.length ? list.map(m => moveCard(m, rid)).join('') : '<p class="empty">No roster moves recorded yet.</p>';
+}
+function moves() {
+  if (view != null) { $('#moves').innerHTML = ''; return; }
+  const f = [['all', 'All'], ['waiver', 'Waivers & free agents'], ['trade', 'Trades']];
+  $('#moves').innerHTML = `<div class="mhead"><h2 style="font-size:20px">Roster moves</h2>${liveNote()}</div>
+    <div class="tabs">${f.map(([k, n]) => `<button data-mf="${k}" aria-selected="${k === mvFilter}">${n}</button>`).join('')}</div>
+    <div class="moves">${movesHTML(null, 24)}</div>`;
+}
+// ── League log page (#log): every transaction since the draft, plus draft history ──
+let DRAFT = null, logType = 'all', logTeam = '', logQ = '';
+async function renderLog() {
+  if (!DRAFT) DRAFT = await getJSON('data/draft.json').catch(() => ({ drafts: [] }));
+  const all = allMoves();
+  const per = Object.fromEntries(T.map(t => [t.rid, { adds: 0, drops: 0, trades: 0, faab: 0, last: 0 }]));
+  for (const m of all) {
+    for (const p of m.adds) if (per[p.rid]) { per[p.rid].adds++; per[p.rid].last = Math.max(per[p.rid].last, m.t); }
+    for (const p of m.drops) if (per[p.rid]) per[p.rid].drops++;
+    if (m.type === 'trade') for (const r of m.rids) if (per[r]) { per[r].trades++; per[r].last = Math.max(per[r].last, m.t); }
+    if (m.type === 'waiver' && m.faab != null) for (const p of m.adds) if (per[p.rid]) per[p.rid].faab += +m.faab;
+  }
+  const types = [['all', 'All'], ['trade', 'Trades'], ['waiver', 'Waivers'], ['free_agent', 'Free agents'], ['commissioner', 'Commissioner']];
+  $('#logpage').innerHTML = `<div class="mhead" style="margin-top:22px"><h2 style="font-size:28px">League log</h2>${liveNote()}</div>
+    <p class="mute" style="margin:0 0 18px">Every completed trade, waiver claim and free-agent move since the ${DRAFT.drafts?.length ? 'startup draft' : 'season began'}, newest first. ${all.length} moves recorded.</p>
+    <h3 style="font-size:18px">Activity by team</h3>
+    <div style="overflow-x:auto"><table class="stand" id="logsum"><thead><tr><th>Team</th><th>Adds</th><th>Drops</th><th>Trades</th><th class="hs">Waiver $ spent</th><th class="hs">Last move</th></tr></thead><tbody>${
+      [...T].sort((a, b) => (per[b.rid].adds + per[b.rid].trades) - (per[a.rid].adds + per[a.rid].trades)).map(t => { const s = per[t.rid]; return `<tr data-lt="${t.rid}" tabindex="0"><td><div class="who">${av(t, 24)}<span>${esc(t.name)}</span></div></td><td class="num">${s.adds}</td><td class="num">${s.drops}</td><td class="num">${s.trades}</td><td class="num hs">$${s.faab}</td><td class="num hs mute">${s.last ? esc(when(s.last)) : '—'}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="logbar">
+      <div class="tabs">${types.map(([k, n]) => `<button data-lty="${k}" aria-selected="${k === logType}">${n}</button>`).join('')}</div>
+      <select id="logteam" aria-label="Filter by team"><option value="">All teams</option>${T.map(t => `<option value="${t.rid}" ${String(t.rid) === logTeam ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
+      <input id="logq" type="search" placeholder="Search a player" value="${esc(logQ)}" aria-label="Search a player">
+    </div>
+    <div id="logtl"></div>
+    ${(DRAFT.drafts || []).map(d => draftHTML(d)).join('')}`;
+  logTimeline();
+}
+function logTimeline() {
+  const q = logQ.trim().toLowerCase();
+  const list = allMoves().filter(m => (logType === 'all' || m.type === logType)
+    && (!logTeam || (m.rids || []).map(String).includes(logTeam) || [...m.adds, ...m.drops].some(p => String(p.rid) === logTeam))
+    && (!q || [...m.adds, ...m.drops].some(p => String(p.name).toLowerCase().includes(q))));
+  if (!list.length) { $('#logtl').innerHTML = '<p class="empty">No moves match.</p>'; return; }
+  const days = new Map(); for (const m of list) { const k = new Date(m.t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); (days.get(k) || days.set(k, []).get(k)).push(m); }
+  $('#logtl').innerHTML = [...days].slice(0, 120).map(([d, ms]) => `<h4 class="day">${esc(d)}</h4><div class="moves">${ms.map(m => moveCard(m, logTeam || null)).join('')}</div>`).join('') + (days.size > 120 ? '<p class="empty">Showing the 120 most recent days with moves. Filter by team or player to see older ones.</p>' : '');
+}
+function draftHTML(d) {
+  const rounds = Math.max(1, d.rounds || 1), title = `${d.season} ${d.type === 'linear' ? 'linear' : d.type === 'auction' ? 'auction' : 'snake'} draft${d.start ? ' · ' + new Date(d.start).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : ''}`;
+  const per = T.length || Math.max(1, Math.round(d.picks.length / rounds));
+  return `<details class="draft"><summary><h3 style="display:inline;font-size:18px">${esc(title)}</h3> <span class="mute">${d.picks.length} picks · tap to open</span></summary>
+    <div style="overflow-x:auto"><table class="roster"><thead><tr><th>Pick</th><th>Team</th><th>Player</th><th class="hs">Pos</th><th class="hs">NFL</th></tr></thead><tbody>${
+      d.picks.map(p => { const t = byR[p.rid]; const slot = `${p.rd || Math.ceil(p.no / per)}.${String(((p.no - 1) % per) + 1).padStart(2, '0')}`; return `<tr><td class="num">${slot}</td><td>${t ? `<button class="who tag2" data-go="${t.rid}">${av(t, 20)}<span>${esc(t.sym)}</span></button>` : '#' + esc(p.rid)}</td><td>${esc(p.name)}</td><td class="hs">${esc(p.pos)}</td><td class="hs">${esc(p.nfl)}</td></tr>`; }).join('')}</tbody></table></div></details>`;
+}
+
 function rosterHTML(t) {
-  const R = t.roster || t.top || [], order = ['Starter', 'Bench', 'Taxi', 'IR'];
-  const groups = order.map(g => [g, R.filter(p => (p.slot || 'Bench') === g)]).filter(g => g[1].length);
-  return `<h2 style="font-size:20px;margin-top:22px">Roster</h2><div style="overflow-x:auto"><table class="roster"><thead><tr><th>Player</th><th>Pos</th><th class="hs">NFL</th><th class="hs">Age</th><th>Value</th><th class="hs">30-day</th></tr></thead><tbody>${
-    groups.map(([g, ps]) => `<tr class="grp"><td colspan="6">${g === 'Starter' ? 'Best lineup' : g}</td></tr>` + ps.map(p => `<tr><td>${esc(p.name)}${p.inj ? `<span class="inj">${esc(p.inj)}</span>` : ''}</td><td>${esc(p.pos)}</td><td class="hs">${esc(p.nfl)}</td><td class="num hs">${p.age ?? '—'}</td><td class="num">${fmt(p.v, 0)}</td><td class="num hs ${cls(p.t30 || null)}">${p.t30 ? (p.t30 > 0 ? '+' : '') + fmt(p.t30, 0) : '—'}</td></tr>`).join('')).join('')}</tbody></table></div>
-    <p class="mute" style="font-size:12.5px">Value is the dynasty trade value used for pricing; 30-day is its change across the trade market.</p>`;
+  const base = Object.fromEntries((t.roster || t.top || []).map(p => [p.id, p])), lr = LIVE?.rosters?.[String(t.rid)], slots = L.league.slots || [];
+  let R = t.roster || t.top || [], fresh = new Set();
+  if (lr) {
+    const st = (lr.starters || []).filter(x => x && x !== '0'), stIdx = Object.fromEntries((lr.starters || []).map((id, i) => [id, i]));
+    const useSt = L.stage === 'in' && st.length;
+    R = (lr.players || []).filter(Boolean).map(id => { const b = base[id]; if (!b) fresh.add(id);
+      const slot = (lr.taxi || []).includes(id) ? 'Taxi' : (lr.reserve || []).includes(id) ? 'IR' : useSt ? (st.includes(id) ? 'Starter' : 'Bench') : (b?.slot === 'Starter' ? 'Starter' : 'Bench');
+      return { ...(b || plOf(id)), v: b?.v ?? null, slot, ls: useSt && stIdx[id] != null ? slots[stIdx[id]] : b?.ls, order: stIdx[id] ?? 99 }; });
+  }
+  const order = ['Starter', 'Bench', 'Taxi', 'IR'];
+  const groups = order.map(g => [g, R.filter(p => (p.slot || 'Bench') === g).sort((a, b) => g === 'Starter' && a.order != null && b.order != null && (a.order !== 99 || b.order !== 99) ? a.order - b.order : (b.v ?? -1) - (a.v ?? -1))]).filter(g => g[1].length);
+  const real = lr ? L.stage === 'in' && (lr.starters || []).some(x => x && x !== '0') : t.lineup === 'sleeper';
+  // this week's matchup, live from Sleeper
+  const mu = LIVE?.matchups || null, me = mu?.find(m => String(m.roster_id) === String(t.rid)), opp = me && me.matchup_id != null ? mu.find(m => m.matchup_id === me.matchup_id && m.roster_id !== me.roster_id) : null;
+  const pts = me?.players_points || {}, ot = opp ? byR[opp.roster_id] : null, hasPts = me && Object.values(pts).some(x => x);
+  const banner = me ? `<div class="matchup">${av(t, 34)}<div><div class="sc">${fmt(me.points || 0, 2)}</div><div class="vs">${esc(t.sym)}</div></div><div class="vs" style="margin:0 6px">Week ${esc(LIVE.week)} ${opp ? 'vs' : '· no matchup'}</div>${ot ? `<div style="text-align:right"><div class="sc">${fmt(opp.points || 0, 2)}</div><div class="vs">${esc(ot.sym)}</div></div><button class="who tag2" data-go="${ot.rid}" style="margin:0">${av(ot, 34)}</button>` : ''}<div class="vs" style="margin-left:auto">${(me.points || 0) > 0 || (opp?.points || 0) > 0 ? 'Live score from Sleeper' : 'Not started yet'}</div></div>` : '';
+  return `<div class="mhead" style="margin-top:22px"><h2 style="font-size:20px">${L.stage === 'in' ? 'This week’s roster' : 'Roster'}</h2>${liveNote()}</div>${banner}<div style="overflow-x:auto"><table class="roster"><thead><tr><th>Slot</th><th>Player</th><th class="hs">NFL</th><th class="hs">Age</th><th class="hs">Proj</th>${hasPts ? '<th>Pts</th>' : ''}<th>Value</th><th class="hs">30-day</th></tr></thead><tbody>${
+    groups.map(([g, ps]) => `<tr class="grp"><td colspan="${hasPts ? 8 : 7}">${g === 'Starter' ? (real ? 'Starting lineup (set in Sleeper)' : 'Best lineup') : g}</td></tr>` + ps.map(p => `<tr><td class="mute">${esc(g === 'Starter' ? (SLOTLAB[p.ls] || p.ls || p.pos) : p.pos)}</td><td>${esc(p.name)} <span class="mute">${g === 'Starter' ? esc(p.pos) : ''}</span>${p.inj ? `<span class="inj">${esc(p.inj)}</span>` : ''}${fresh.has(p.id) ? '<span class="newp">New</span>' : ''}</td><td class="hs">${esc(p.nfl || '')}</td><td class="num hs">${p.age ?? '—'}</td><td class="num hs">${p.pj != null ? fmt(p.pj, 1) : '—'}</td>${hasPts ? `<td class="num" style="font-weight:600">${g === 'Starter' && pts[p.id] != null ? fmt(pts[p.id], 1) : g === 'Starter' ? '0.0' : '<span class="mute">' + (pts[p.id] ? fmt(pts[p.id], 1) : '') + '</span>'}</td>` : ''}<td class="num">${p.v != null ? fmt(p.v, 0) : '<span class="mute" title="Priced at the next update">pending</span>'}</td><td class="num hs ${cls(p.t30 || null)}">${p.t30 ? (p.t30 > 0 ? '+' : '') + fmt(p.t30, 0) : '—'}</td></tr>`).join('')).join('')}</tbody></table></div>
+    <p class="mute" style="font-size:12.5px">${lr ? 'Roster and lineup are live from Sleeper. ' : ''}Value is the dynasty trade value used in the price, from the update ${esc(ago(L.updated))}${fresh.size ? '; players marked New join the price at the next update' : ''}.</p>`;
 }
 
 function sideTeam(t) {
@@ -346,11 +495,17 @@ function sideTeam(t) {
       <div><small>Long-term price target</small><b>${fmt(tgt[t.rid])}</b></div><div><small>Upside to target</small><b class="${cls(gap)}">${arrow(gap)}</b></div>
       <div><small>Schedule luck</small><b class="${cls(-(t.luck ?? 0))}">${t.luck == null ? '—' : (t.luck >= 0 ? '+' : '') + t.luck.toFixed(1) + ' W'}</b></div><div><small>Record · PPG</small><b>${t.wins}-${t.losses} · ${fmt(t.raw.prod, 1)}</b></div></div>
       <p class="mute" style="font-size:12.5px;margin:10px 0 0">Target keeps the same roster value but adjusts only for draft picks and age: what the team is worth once this season stops mattering.</p></section>
+    ${t.projBest != null ? `<section><h3>This week</h3><div class="kv">
+      <div><small>${t.projSet != null ? 'Projected (lineup set in Sleeper)' : 'Projected (best lineup)'}</small><b>${fmt(t.projSet ?? t.projBest, 1)}</b></div>
+      <div><small>Best possible lineup</small><b>${fmt(t.projBest, 1)}</b></div></div>
+      ${t.projSet != null ? (() => { const gap = t.projSet - t.projBest; return `<p style="font-size:13.5px;margin:10px 0 0" class="${gap < -0.5 ? 'dn' : 'mute'}">${gap < -0.5 ? `Leaving ${fmt(-gap, 1)} projected points on the bench this week.` : 'Lineup is set at or near its best projection.'}</p>`; })() : ''}
+      <p class="mute" style="font-size:12.5px;margin:8px 0 0">This week's projection feeds the season adjustment only. Roster value always uses the best possible lineup.</p></section>` : ''}
     <section><h3>What drives the price</h3>
       <div class="kv" style="margin-bottom:12px"><div><small>Roster value base</small><b>${fmt(t.bb)}</b></div><div><small>Season adjustment</small><b class="${cls(t.aa)}">${t.aa == null ? '—' : (t.aa >= 0 ? '+' : '−') + Math.abs(t.aa * 100).toFixed(1) + '%'}</b></div></div>
       <p class="mute" style="font-size:12.5px;margin:0 0 10px">Price = base × (1 + adjustment). Base is ${SC} × this roster's trade value ÷ the league average. The bars below build the adjustment (capped at ±${W.cap ?? 15}%).</p>${M.FACTORS.map(f => { const z = t.zz?.[f.k], w = z == null ? 0 : Math.min(50, Math.abs(z) * 20); return `<div class="drv" title="${esc(f.tip)}"><span>${esc(f.name)}</span><div class="bar"><i style="${z >= 0 ? 'left' : 'right'}:50%;width:${w}%;background:var(--${z >= 0 ? 'up' : 'dn'})"></i></div><span class="num">${raw[f.k]}</span></div>`; }).join('')}</section>
     <section><h3>Why it moved · ${range}</h3>${ev.length ? ev.map(e => evHTML(e, t.rid)).join('') : '<p class="empty">No news on this roster in this window.</p>'}</section>
     <section><h3>Most valuable players</h3><ul class="list">${t.top.slice(0, 5).map(a => `<li><span>${esc(a.name)} <span class="mute">${esc(a.pos)} · ${esc(a.nfl)}</span>${a.inj ? `<span class="inj">${esc(a.inj)}</span>` : ''}</span><span class="num">${fmt(a.v, 0)} <span class="${cls(a.t30)}" title="30-day trade value trend">${a.t30 ? (a.t30 > 0 ? '▲' : '▼') : ''}</span></span></li>`).join('')}</ul></section>
+    <section><h3>Recent moves</h3><div id="tmoves">${movesHTML(t.rid, 8)}</div></section>
     <section><h3>Picks, next three drafts</h3><p style="margin:0;font-size:14px">${t.picks.map(p => `${p.y} ${ord(p.rd)}${p.from ? ` <span class="mute">(via ${esc(byR[p.from]?.sym || '#' + p.from)})</span>` : ''}`).join(' · ') || 'None'}</p></section>`;
 }
 
@@ -385,16 +540,25 @@ function render() {
   const rc = T.map(t => change(t.rid)?.pct).filter(x => x != null);
   const t = view != null ? byR[view] : null, c = t ? change(t.rid)?.pct : rc.reduce((a, b) => a + b, 0);
   document.documentElement.style.setProperty('--rc', c == null || c >= 0 ? 'var(--up)' : 'var(--dn)');
-  rangesBar(); tape(); board(); standings();
+  rangesBar(); tape(); board(); moves(); standings();
   if (t) { headTeam(t); sideTeam(t); $('#why').innerHTML = rosterHTML(t); } else { headMarket(); sideMarket(); $('#why').innerHTML = ''; }
   chart();
 }
-function route() { const m = /^#team-(\d+)$/.exec(location.hash); view = m && byR[m[1]] ? m[1] : null; hover = null; render(); if (view != null) scrollTo({ top: 0, behavior: 'smooth' }); }
+function route() {
+  const isLog = location.hash === '#log';
+  document.querySelectorAll('.pages a').forEach(a => { if ((a.dataset.page === 'log') === isLog) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $('main').hidden = isLog; $('.ranges').hidden = isLog; $('#logpage').hidden = !isLog;
+  if (isLog) { view = null; renderLog(); scrollTo({ top: 0 }); return; }
+  const m = /^#team-(\d+)$/.exec(location.hash); view = m && byR[m[1]] ? m[1] : null; hover = null; render(); if (view != null) scrollTo({ top: 0, behavior: 'smooth' });
+}
 const go = rid => { location.hash = rid === '' || rid == null ? '' : 'team-' + rid; };
 
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-r]'); if (r && r.closest('#ranges')) { range = r.dataset.r; store.set('lx:range', range); render(); return; }
   const row = e.target.closest('#board tr[data-r], #stand tr[data-r]'); if (row) { go(row.dataset.r); return; }
+  const lty = e.target.closest('[data-lty]'); if (lty) { logType = lty.dataset.lty; document.querySelectorAll('[data-lty]').forEach(b => b.setAttribute('aria-selected', b === lty)); logTimeline(); return; }
+  const lt = e.target.closest('[data-lt]'); if (lt) { logTeam = lt.dataset.lt; $('#logteam').value = logTeam; logTimeline(); $('#logtl').scrollIntoView({ behavior: 'smooth' }); return; }
+  const mf = e.target.closest('[data-mf]'); if (mf) { mvFilter = mf.dataset.mf; moves(); return; }
   const tb = e.target.closest('[data-tab]'); if (tb) { artTab = tb.dataset.tab; $('#arts').innerHTML = artHTML(); return; }
   const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
 });
@@ -402,10 +566,15 @@ $('#board').addEventListener('keydown', e => { const row = e.target.closest('tr[
 $('#board').addEventListener('pointerover', e => { if (view != null) return; const row = e.target.closest('tr[data-r]'); const h = row ? row.dataset.r : null; if (h !== hover) { hover = h; chart(); } });
 $('#board').addEventListener('pointerleave', () => { if (view == null && hover != null) { hover = null; chart(); } });
 addEventListener('hashchange', route);
+document.addEventListener('change', e => { if (e.target.id === 'logteam') { logTeam = e.target.value; logTimeline(); } });
+document.addEventListener('input', e => { if (e.target.id === 'logq') { logQ = e.target.value; logTimeline(); } });
 const ro = new ResizeObserver(() => chart()); ro.observe($('#chart'));
 $('#chart').addEventListener('pointermove', onMove); $('#chart').addEventListener('pointerleave', onLeave);
 $('#chart').addEventListener('click', () => { if (view == null && hover != null) go(hover); });
 header(); tunePanel(); route();
+pullLive(); setInterval(pullLive, 5 * 60e3);
+// tell viewers when the hourly job has published new prices
+setInterval(async () => { try { const n = await getJSON('data/latest.json'); if (n.updated !== L.updated && !$('#fresh')) { const b = document.createElement('button'); b.id = 'fresh'; b.className = 'fresh'; b.textContent = 'New prices are in · Refresh'; b.onclick = () => location.reload(); document.body.append(b); } } catch (e) {} }, 10 * 60e3);
 })();
 </script>
 </body>
