@@ -56,7 +56,28 @@ const lastFull = hist.snaps.filter(s => s.s === 'full').at(-1);
 const gap = 25 * 60e3;   // two scheduled checks an hour; skip if the last update is under 25 min old
 if (!process.env.FORCE && lastFull && NOW - lastFull.t < gap) { console.log('Up to date; skipping.'); process.exit(0); }
 
-const L = cfg.LEAGUE_ID;
+// ── follow the league across seasons ──
+// Sleeper gives a dynasty league a new ID each season when it renews. Starting from the ID in config.js,
+// find each renewal (a league in a later season whose previous_league_id points back) and use the newest.
+const chainFile = await readJSON('league.json', { chain: [] });
+if (!chainFile.chain.includes(cfg.LEAGUE_ID)) chainFile.chain = [cfg.LEAGUE_ID];
+let L = chainFile.chain.at(-1);
+{
+  const newest = Math.max(+state.season || 0, +state.league_season || 0, +state.previous_season || 0);
+  for (let hop = 0; hop < 3; hop++) {
+    const cur = await get(`${S}/v1/league/${L}`).catch(() => null);
+    if (!cur || +cur.season >= newest) break;
+    const members = ((await get(`${S}/v1/league/${L}/users`).catch(() => [])) || []).map(u => u.user_id).slice(0, 4);
+    let next = null;
+    for (const uid of members) {
+      const ls = (await get(`${S}/v1/user/${uid}/leagues/nfl/${+cur.season + 1}`).catch(() => [])) || [];
+      next = ls.find(x => String(x.previous_league_id) === String(L)); if (next) break;
+    }
+    if (!next) break;
+    console.log(`League renewed for ${next.season}: ${L} → ${next.league_id}`);
+    L = String(next.league_id); chainFile.chain.push(L);
+  }
+}
 const [league, users, rosters, traded] = await Promise.all([
   get(`${S}/v1/league/${L}`), get(`${S}/v1/league/${L}/users`), get(`${S}/v1/league/${L}/rosters`), get(`${S}/v1/league/${L}/traded_picks`).catch(() => []),
 ]);
@@ -239,10 +260,10 @@ async function rebuild() {
   return { snaps: out, from: start, txCount: log.length, draft: !!startup };
 }
 if (hist.rebuilt !== REBUILD_V) {
-  // New pricing formula: throw away all old prices so the whole chart uses one formula.
-  hist.snaps = []; hist.fullSince = null;
+  // New pricing formula: redo this season's prices so the chart uses one formula. Earlier seasons are kept as they are.
+  const older = hist.snaps; hist.snaps = []; hist.fullSince = null;
   const r = await rebuild();
-  hist.snaps = r.snaps.sort((a, b) => a.t - b.t);
+  hist.snaps = [...older.filter(s => s.t < r.from), ...r.snaps].sort((a, b) => a.t - b.t);
   hist.rebuilt = REBUILD_V; hist.rebuiltFrom = r.from;
   console.log(`Rebuilt ${r.snaps.length} daily prices from ${new Date(r.from).toISOString().slice(0, 10)} (${r.txCount} transactions replayed, startup draft ${r.draft ? 'found' : 'not found'})`);
 }
@@ -291,7 +312,7 @@ const movesFile = await readJSON('moves.json', { items: [] });
 const pl = id => ({ id, name: nameOf(id), pos: posOf(id) || '', nfl: P[id]?.team || 'FA' });
 const fresh = new Map(movesFile.items.map(m => [m.id, m]));
 // First run after this update: pull the whole season's transaction log (weeks 0-18). After that, only recent weeks.
-const txAll = movesFile.full ? [] : (await Promise.all(Array.from({ length: 19 }, (_, w) => get(`${S}/v1/league/${L}/transactions/${w}`).catch(() => [])))).flat();
+const txAll = movesFile.fullFor?.includes(L) ? [] : (await Promise.all(Array.from({ length: 19 }, (_, w) => get(`${S}/v1/league/${L}/transactions/${w}`).catch(() => [])))).flat();
 for (const tx of [...txWeeks.flat(), ...txAll]) {
   if (!tx || tx.status !== 'complete' || !['trade', 'waiver', 'free_agent', 'commissioner'].includes(tx.type)) continue;
   fresh.set(String(tx.transaction_id), { id: String(tx.transaction_id), t: tx.status_updated || tx.created || NOW, type: tx.type, rids: tx.roster_ids || [],
@@ -300,7 +321,7 @@ for (const tx of [...txWeeks.flat(), ...txAll]) {
     faab: tx.settings?.waiver_bid ?? null });
 }
 movesFile.items = [...fresh.values()].sort((a, b) => b.t - a.t).slice(0, 5000);
-movesFile.full = true;
+movesFile.fullFor = [...new Set([...(movesFile.fullFor || []), L])];
 // draft history (startup draft and any later rookie drafts)
 const draftsAll = ((await get(`${S}/v1/league/${L}/drafts`).catch(() => [])) || []).filter(d => d.status === 'complete');
 const draftOut = [];
@@ -370,7 +391,13 @@ await writeJSON('history.json', hist);
 await writeJSON('news.json', newsFile);
 await writeJSON('moves.json', movesFile);
 if (post) await writeJSON('postseason.json', post);
-if (draftOut.length) await writeJSON('draft.json', { drafts: draftOut.sort((a, b) => (a.start || 0) - (b.start || 0)) });
+{ // keep drafts from earlier seasons of the league too
+  const prev = await readJSON('draft.json', { drafts: [] }), byId = new Map(prev.drafts.map(d => [d.id, d]));
+  for (const d of draftOut) byId.set(d.id, d);
+  if (byId.size) await writeJSON('draft.json', { drafts: [...byId.values()].sort((a, b) => (a.start || 0) - (b.start || 0)) });
+}
+await writeJSON('league.json', chainFile);
+if (process.env.GITHUB_OUTPUT) await fs.appendFile(process.env.GITHUB_OUTPUT, 'changed=true\n');
 if (Object.keys(lite).length) await writeJSON('players.json', lite);
 await writeJSON('state.json', st);
 console.log(`Priced ${teams.length} teams · ${events.length} new events · ${hist.snaps.length} snapshots`);
