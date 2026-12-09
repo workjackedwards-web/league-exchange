@@ -1,28 +1,77 @@
 name: Update prices
 on:
   schedule:
-    - cron: '7 * * * *'
-  workflow_dispatch: {}
+    - cron: '7,37 * * * *'         # twice an hour, so one late or skipped run never leaves prices over an hour old
+  workflow_dispatch: {}            # "Run workflow" button for a manual update
   push:
-    paths: ['config.js']
+    branches: [main]
+    paths-ignore: ['data/**', 'README.md']   # re-price and redeploy when you change settings or code
+
 permissions:
-  contents: write
+  contents: write                  # save data to the "data" branch
+  pages: write                     # publish the site
+  id-token: write
+
 concurrency: { group: update, cancel-in-progress: false }
+
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+
+      # Saved data lives on its own "data" branch as ONE commit that is replaced every run,
+      # so the repo never grows. The first time, it starts from the data/ folder on main.
+      - name: Load saved data
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch --depth=1 origin data
+            rm -rf data && mkdir -p data
+            git archive FETCH_HEAD | tar -x -C data
+            echo "Loaded data branch"
+          else
+            mkdir -p data
+            echo "No data branch yet; starting from main's data/ folder"
+          fi
+
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+
       - name: Price the league
+        id: price
         run: node scripts/snapshot.mjs
         env:
           FORCE: ${{ github.event_name != 'schedule' && '1' || '' }}
-      - name: Save new data
+
+      - name: Save data
+        if: steps.price.outputs.changed == 'true'
         run: |
+          cd data
+          rm -rf .git
+          git init -q -b data
           git config user.name "exchange-bot"
           git config user.email "exchange-bot@users.noreply.github.com"
-          git add data
-          git diff --cached --quiet || (git commit -m "Prices $(date -u +%FT%RZ)" && git push)
+          git add -A
+          git commit -qm "Data $(date -u +%FT%RZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data:data
+          rm -rf .git
+
+      - name: Build site
+        if: steps.price.outputs.changed == 'true' || github.event_name != 'schedule'
+        run: |
+          mkdir -p _site
+          cp index.html model.js _site/
+          cp -r data _site/data
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.price.outputs.changed == 'true' || github.event_name != 'schedule'
+        with: { path: _site }
+
+      - id: deploy
+        if: steps.price.outputs.changed == 'true' || github.event_name != 'schedule'
+        uses: actions/deploy-pages@v4
