@@ -34,6 +34,11 @@ export default function mock(url, now) {
   if (p.includes('/trending/add')) return ids.slice(0, 60).map((id, i) => ({ player_id: id, count: Math.round(rnd(i + seed) * 9000) }));
   if (p.includes('/trending/drop')) return ids.slice(60, 120).map((id, i) => ({ player_id: id, count: Math.round(rnd(i * 2 + seed) * 6000) }));
   if (u.hostname === 'site.api.espn.com') return { articles: [3, 17, 44, 90, 121].map((k, i) => { const id = String(1000 + k); return { id: 'a' + i + '-' + Math.floor(seed / 24), headline: `${players[id].full_name} ${['practices in full, on track for Sunday', 'leaves practice with ankle injury', 'expected to see expanded role after trade', 'named starter going forward', 'listed as questionable'][i]}`, description: 'Sample headline for testing.', published: new Date(now - i * 5 * 3600e3).toISOString(), links: { web: { href: 'https://example.com/news/' + i } }, categories: [{ type: 'athlete', athleteId: players[id].espn_id }] }; }) };
-  if (p.includes('/transactions/')) return [{ transaction_id: 'tx' + Math.floor(seed / 48), type: 'trade', status: 'complete', status_updated: now - 26 * 3600e3, roster_ids: [1, 4], adds: { [rosterOf(4)[2]]: 1, [rosterOf(1)[5]]: 4 }, drops: { [rosterOf(4)[2]]: 4, [rosterOf(1)[5]]: 1 }, draft_picks: [] }];
+  if (p.includes('/transactions/')) { const w = +p.split('/').pop(), a = 1 + (w * 5) % 12, b = 1 + (w * 7 + 3) % 12; if (a === b) return [];
+    const t = w === 0 ? Date.UTC(2026, 6, 15) : Date.UTC(2026, 8, 12) + (w - 1) * 7 * 86400e3; const x = rosterOf(a)[w % 10], y = rosterOf(b)[(w + 4) % 10];
+    return [{ transaction_id: 'tx' + w, type: 'trade', status: 'complete', status_updated: t, roster_ids: [a, b], adds: { [x]: a, [y]: b }, drops: { [x]: b, [y]: a },
+      draft_picks: w % 3 ? [] : [{ season: '2027', round: 2, roster_id: b, owner_id: a, previous_owner_id: b }] }]; }
+  if (p.endsWith('/drafts')) return [{ draft_id: 'd1', status: 'complete', start_time: Date.UTC(2026, 5, 14), last_picked: Date.UTC(2026, 5, 20) }];
+  if (p.match(/draft\/d1\/picks/)) return names.flatMap((_, i) => rosterOf(i + 1).map((id, k) => ({ player_id: id, roster_id: i + 1, pick_no: 1 + k * 12 + ((k % 2) ? 11 - i : i) })));
   return null;
 }
