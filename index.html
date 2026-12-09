@@ -31,7 +31,9 @@ a{color:inherit}
 .tape{border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;font:500 13px "IBM Plex Mono",monospace;padding:7px 0;min-height:34px}
 .tape .run{display:inline-block;padding-left:100%;animation:run 70s linear infinite}
 .tape:hover .run{animation-play-state:paused}
-.tape span{margin-right:30px}.tape b{margin-right:6px}
+.tape .run>*{margin-right:30px;text-decoration:none;color:inherit}.tape b{margin-right:6px}.tape a:hover{text-decoration:underline}
+.tape .seg{display:inline-block;background:var(--ink);color:var(--bg);font:600 11px "IBM Plex Sans",sans-serif;letter-spacing:.02em;padding:2px 8px;border-radius:3px;margin-right:18px}
+.tape .dim{color:var(--mute);margin-left:4px}
 @keyframes run{to{transform:translateX(-100%)}}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px 30px;padding-block:22px 14px}
 header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
@@ -60,6 +62,10 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 .chgline{font:500 15px "IBM Plex Mono",monospace}
 .fig{position:relative;height:clamp(240px,36vw,340px);margin:14px 0 6px}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .tip{position:absolute;top:-4px;transform:translateX(-50%);font:500 12px "IBM Plex Mono",monospace;color:var(--mute);white-space:nowrap;pointer-events:none}
+.tip.card{font:13px/1.4 "IBM Plex Sans",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;box-shadow:0 6px 18px rgb(0 0 0/.12);z-index:3}
+.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:1px}
+table.roster{margin-top:8px}table.roster tbody tr{cursor:default}table.roster tbody tr:hover{background:none}
+table.roster td{padding:7px 6px;font-size:14px}table.roster tr.grp td{font-size:12px;font-weight:600;color:var(--mute);padding-top:14px;text-align:left;border-bottom:1px solid var(--ink)}
 .legend{font-size:12.5px;color:var(--mute);margin:0 0 8px}
 .why h4{font-size:15px;margin:18px 0 6px}
 </style>
@@ -106,6 +112,9 @@ aside h3{font-size:17px;margin-bottom:10px}
 .ev a{text-decoration:none}.ev a:hover{text-decoration:underline}
 .tag{font:600 12px "IBM Plex Mono",monospace;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:4px;cursor:pointer;background:none}
 .empty{color:var(--mute);font-size:14px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}.tabs button{border:1px solid var(--line);background:none;border-radius:20px;padding:0 12px;min-height:34px;font-size:13px}.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.art{display:block;text-decoration:none;padding:10px 8px;margin:0 -8px;border-radius:6px;border-top:1px solid var(--line)}.art:hover{background:var(--card)}
+.art .at{display:block;font-size:14.5px;font-weight:500}.art:hover .at{text-decoration:underline}.art .as{display:flex;gap:6px;font-size:12.5px;color:var(--mute);margin-top:2px}.art .go{margin-left:auto;opacity:0;font-weight:600;color:var(--ink)}.art:hover .go,.art:focus-visible .go{opacity:1}
 </style>
   <aside id="side"></aside>
 </main>
@@ -176,8 +185,15 @@ function rangesBar() {
   $('#ranges').innerHTML = M.RANGES.map(([k]) => `<button data-r="${k}" aria-pressed="${k === range}">${k}</button>`).join('');
 }
 function tape() {
-  const h = T.map(t => { const c = change(t.rid)?.pct; return `<span><b>${esc(t.sym)}</b>${fmt(cur[t.rid])} <span class="${cls(c)}">${c == null ? '' : arrow(c)}</span></span>`; }).join('');
-  $('#tape').innerHTML = `<div class="run">${h}${h}</div>`;
+  const seg = (label, items) => items.length ? `<span class="seg">${label}</span>${items.join('')}` : '';
+  const prices = [...T].sort((a, b) => cur[b.rid] - cur[a.rid]).map(t => { const c = change(t.rid)?.pct; return `<a href="#team-${t.rid}"><b>${esc(t.sym)}</b>${fmt(cur[t.rid])} <span class="${cls(c)}">${c == null ? '' : arrow(c)}</span></a>`; });
+  const waivers = N.items.filter(e => e.kind === 'waiver').slice(0, 5).map(e => `<span>${esc(e.title)} <span class="dim">${esc(ago(e.t))}</span></span>`);
+  const trending = (L.trendingTop || []).map(p => `<span><b>${esc(p.name)}</b>${esc(p.pos)} ${esc(p.nfl)} <span class="up">+${Number(p.count).toLocaleString('en-US')} adds</span>${p.rid != null && byR[p.rid] ? ` <span class="dim">on ${esc(byR[p.rid].sym)}</span>` : ''}</span>`);
+  const heads = (L.headlines || []).slice(0, 5).map(h => /^https?:/.test(h.url) ? `<a href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.title)} <span class="dim">${esc(h.source || '')}</span></a>` : `<span>${esc(h.title)}</span>`);
+  const cycle = seg('PRICES', prices) + seg('WAIVER CLAIMS', waivers) + seg('TRENDING ADDS', trending) + seg('HEADLINES', heads);
+  const run = document.createElement('div'); run.className = 'run'; run.innerHTML = cycle + cycle;
+  $('#tape').replaceChildren(run);
+  run.style.animationDuration = Math.max(45, run.textContent.length * 0.11) + 's';
 }
 function spark(rid) {
   const w = windowed(rid); if (w.length < 2) return '';
@@ -187,7 +203,7 @@ function spark(rid) {
 function board() {
   $('#chgh').textContent = range;
   const rows = [...T].sort((a, b) => cur[b.rid] - cur[a.rid]);
-  $('#board').innerHTML = rows.map((t, i) => { const c = change(t.rid)?.pct, r = rating(t); return `<tr data-r="${t.rid}" tabindex="0" class="${view == t.rid ? 'sel' : ''}"><td class="mute">${i + 1}</td><td><span class="tk">${esc(t.sym)}</span><span class="nm">${esc(t.name)}</span></td><td class="num">${fmt(cur[t.rid])}</td><td class="num ${cls(c)}">${arrow(c)}</td><td class="hs">${spark(t.rid)}</td><td><span class="chip ${r.rating}">${r.rating}</span></td><td class="num hs">${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}</td></tr>`; }).join('');
+  $('#board').innerHTML = rows.map((t, i) => { const c = change(t.rid)?.pct, r = rating(t); return `<tr data-r="${t.rid}" tabindex="0" class="${view == t.rid ? 'sel' : ''}"><td class="mute">${i + 1}</td><td><span class="tk"><i class="sw" style="background:${colorOf(t.rid)}"></i>${esc(t.sym)}</span><span class="nm">${esc(t.name)}</span></td><td class="num">${fmt(cur[t.rid])}</td><td class="num ${cls(c)}">${arrow(c)}</td><td class="hs">${spark(t.rid)}</td><td><span class="chip ${r.rating}">${r.rating}</span></td><td class="num hs">${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}</td></tr>`; }).join('');
 }
 
 function events(rid) {
@@ -216,51 +232,96 @@ function headTeam(t) {
     <div class="chgline ${cls(c?.pct)}" id="bigc">${c ? `${c.abs >= 0 ? '+' : '−'}${fmt(Math.abs(c.abs))} (${c.pct >= 0 ? '+' : '−'}${Math.abs(c.pct).toFixed(2)}%)` : '—'} <span class="mute">${RLAB[range]}</span></div>`;
 }
 
+const PAL = ['#2f6fde', '#e0522d', '#18a058', '#9b51e0', '#c99400', '#0fa3b1', '#e83e8c', '#6b8e23', '#f08c00', '#5c6bc0', '#a1665e', '#00897b', '#d81b60', '#3949ab'];
+const colorOf = rid => PAL[[...T].sort((a, b) => a.rid - b.rid).findIndex(t => String(t.rid) === String(rid)) % PAL.length];
+let geo = null;
 function chart() {
   const svg = $('#chart'), Wd = svg.clientWidth, Ht = svg.clientHeight, ids = view == null ? T.map(t => t.rid) : [view];
   const sets = ids.map(rid => [rid, windowed(rid)]).filter(x => x[1].length > 1);
+  geo = null;
   if (!sets.length) { svg.innerHTML = `<text x="0" y="${Ht / 2}" fill="currentColor" font-size="14" opacity=".6">Not enough history for ${range} yet; the job saves a new price every hour.</text>`; $('#legend').textContent = ''; return; }
+  const market = view == null, RM = market ? (Wd < 520 ? 44 : 56) : 8;
   const ts = sets.flatMap(s => s[1].map(p => p.t)), vs = sets.flatMap(s => s[1].map(p => p.v));
   const t0 = Math.min(...ts), t1 = Math.max(...ts), pad = (Math.max(...vs) - Math.min(...vs)) * 0.08 || 2, lo = Math.min(...vs) - pad, hi = Math.max(...vs) + pad;
-  const X = t => (t - t0) / ((t1 - t0) || 1) * (Wd - 8) + 4, Y = v => 14 + (hi - v) / (hi - lo) * (Ht - 30);
+  const X = t => (t - t0) / ((t1 - t0) || 1) * (Wd - RM - 8) + 4, Y = v => 14 + (hi - v) / (hi - lo) * (Ht - 30);
   const path = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
   let out = '';
-  if (lo < 100 && hi > 100) out += `<line x1="0" x2="${Wd}" y1="${Y(100)}" y2="${Y(100)}" stroke="currentColor" opacity=".25" stroke-dasharray="2 5"/><text x="${Wd - 2}" y="${Y(100) - 5}" text-anchor="end" font-size="11" fill="currentColor" opacity=".5">100 = league avg</text>`;
-  const hasField = sets.some(s => s[1].some(p => p.s !== 'full'));
-  for (const [rid, pts] of sets) {
-    const up = pts.at(-1).v >= pts[0].v, col = up ? 'var(--up)' : 'var(--dn)', single = view != null;
-    const fullStart = pts.findIndex(p => p.s === 'full'), fullPts = fullStart < 0 ? [] : pts.slice(Math.max(0, fullStart - 1));
-    const fieldPts = fullStart < 0 ? pts : pts.slice(0, fullStart);
-    const op = single ? 1 : hover == null ? 0.55 : hover == rid ? 1 : 0.12, sw = single ? 2.4 : hover == rid ? 2.4 : 1.4;
-    if (fieldPts.length > 1) out += `<path d="${path(fieldPts)}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-dasharray="4 4" opacity="${op}"/>`;
-    if (fullPts.length > 1) out += `<path d="${path(fullPts)}" fill="none" stroke="${col}" stroke-width="${sw}" opacity="${op}" stroke-linejoin="round"/>`;
-    if (!single && hover == rid) out += `<text x="${Math.min(X(pts.at(-1).t), Wd - 40)}" y="${Y(pts.at(-1).v) - 8}" font-size="12" font-weight="600" fill="currentColor">${esc(byR[rid].sym)}</text>`;
-    if (single) for (const e of events(rid)) {
+  if (lo < 100 && hi > 100) out += `<line x1="0" x2="${Wd - RM}" y1="${Y(100)}" y2="${Y(100)}" stroke="currentColor" opacity=".25" stroke-dasharray="2 5"/><text x="4" y="${Y(100) - 5}" font-size="11" fill="currentColor" opacity=".5">100 = league avg</text>`;
+  const live = H.fullSince;
+  if (live && live > t0 && live < t1) out += `<line x1="${X(live)}" x2="${X(live)}" y1="4" y2="${Ht - 14}" stroke="currentColor" opacity=".2"/><text x="${X(live) > Wd - RM - 90 ? X(live) - 4 : X(live) + 4}" text-anchor="${X(live) > Wd - RM - 90 ? 'end' : 'start'}" y="12" font-size="11" fill="currentColor" opacity=".55">Live tracking →</text>`;
+  const order = market && hover != null ? [...sets.filter(s => s[0] != hover), ...sets.filter(s => s[0] == hover)] : sets;
+  for (const [rid, pts] of order) {
+    const col = market ? colorOf(rid) : (pts.at(-1).v >= pts[0].v ? 'var(--up)' : 'var(--dn)');
+    const op = !market ? 1 : hover == null ? 0.9 : hover == rid ? 1 : 0.14, sw = !market ? 2.4 : hover == rid ? 3 : 1.7;
+    out += `<path d="${path(pts)}" fill="none" stroke="${col}" stroke-width="${sw}" opacity="${op}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (!market) for (const e of events(rid)) {
       const et = Math.max(e.t, t0), j = pts.findIndex(x => x.t >= et), b = pts[Math.max(0, j)] || pts.at(-1), a = pts[Math.max(0, j - 1)];
       const yv = j <= 0 ? b.v : a.v + (b.v - a.v) * ((et - a.t) / ((b.t - a.t) || 1));
       out += `<circle cx="${X(et)}" cy="${Y(yv)}" r="4.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"><title>${esc(e.title)}</title></circle>`;
     }
   }
-  if (view != null) out += `<line id="xh" y1="0" y2="${Ht}" stroke="currentColor" opacity="0" stroke-width="1"/><rect id="hit" x="0" y="0" width="${Wd}" height="${Ht}" fill="transparent"/>`;
-  svg.innerHTML = out;
-  $('#legend').textContent = [view != null ? 'Circles mark news on this team.' : 'Hover a row to highlight its line.', hasField ? 'Dashed = rebuilt history (rosters replayed from your transaction log; player values estimated from startup draft position).' : ''].join(' ');
-  if (view != null) {
-    const pts = sets[0][1], hit = $('#hit'), xh = $('#xh'), tip = $('#tip'), t = byR[view];
-    const move = ev => { const r = svg.getBoundingClientRect(), x = ev.clientX - r.left; let best = pts[0]; for (const p of pts) if (Math.abs(X(p.t) - x) < Math.abs(X(best.t) - x)) best = p;
-      xh.setAttribute('x1', X(best.t)); xh.setAttribute('x2', X(best.t)); xh.setAttribute('opacity', .35); tip.style.left = X(best.t) + 'px'; tip.textContent = when(best.t);
-      $('#bigp').textContent = fmt(best.v); const c = (best.v - pts[0].v) / pts[0].v * 100; $('#bigc').className = 'chgline ' + cls(c); $('#bigc').innerHTML = `${arrow(c)} <span class="mute">${esc(when(best.t))}</span>`; };
-    const leave = () => { xh.setAttribute('opacity', 0); tip.textContent = ''; headTeam(t); };
-    hit.addEventListener('pointermove', move); hit.addEventListener('pointerleave', leave);
+  if (market) { // end-of-line ticker labels, nudged apart so none overlap
+    const labs = sets.map(([rid, pts]) => ({ rid, y: Y(pts.at(-1).v), x: X(pts.at(-1).t) })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + 13);
+    const over = labs.length ? labs.at(-1).y - (Ht - 6) : 0; if (over > 0) labs.forEach(l => l.y -= over);
+    for (let i = labs.length - 2; i >= 0; i--) labs[i].y = Math.min(labs[i].y, labs[i + 1].y - 13);
+    for (const l of labs) out += `<circle cx="${l.x}" cy="${Y(sets.find(s => s[0] == l.rid)[1].at(-1).v)}" r="3" fill="${colorOf(l.rid)}"/><text x="${Wd - RM + 6}" y="${l.y + 4}" font-size="11.5" font-weight="${hover == l.rid ? 700 : 600}" fill="${colorOf(l.rid)}" opacity="${hover == null || hover == l.rid ? 1 : .35}" data-go="${l.rid}" style="cursor:pointer;font-family:'IBM Plex Mono',monospace">${esc(byR[l.rid].sym)}</text>`;
   }
+  out += `<line id="xh" y1="0" y2="${Ht}" stroke="currentColor" opacity="0" stroke-width="1"/>`;
+  svg.innerHTML = out;
+  geo = { sets, X, Y, t0, t1, Wd, RM };
+  $('#legend').textContent = (market ? 'Hover a line to see whose it is; click it to open that stock.' : 'Circles mark news on this team.') + (live && live > t0 ? ` Prices before ${new Date(live).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} are rebuilt from your league's transaction log, with player values estimated from startup draft position.` : '');
 }
+function valAt(pts, t) { const j = pts.findIndex(p => p.t >= t); if (j <= 0) return pts[Math.max(0, j)].v ?? pts.at(-1).v; const a = pts[j - 1], b = pts[j]; return a.v + (b.v - a.v) * ((t - a.t) / ((b.t - a.t) || 1)); }
+function onMove(ev) {
+  if (!geo) return;
+  const svg = $('#chart'), r = svg.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, tip = $('#tip'), xh = $('#xh');
+  const t = geo.t0 + (Math.min(Math.max(x - 4, 0), geo.Wd - geo.RM - 8) / ((geo.Wd - geo.RM - 8) || 1)) * (geo.t1 - geo.t0);
+  if (view != null) {
+    const pts = geo.sets[0][1]; let best = pts[0]; for (const p of pts) if (Math.abs(geo.X(p.t) - x) < Math.abs(geo.X(best.t) - x)) best = p;
+    xh?.setAttribute('x1', geo.X(best.t)); xh?.setAttribute('x2', geo.X(best.t)); xh?.setAttribute('opacity', .35);
+    tip.style.left = geo.X(best.t) + 'px'; tip.style.top = '-4px'; tip.className = 'tip'; tip.textContent = when(best.t);
+    $('#bigp').textContent = fmt(best.v); const c = (best.v - pts[0].v) / pts[0].v * 100; $('#bigc').className = 'chgline ' + cls(c); $('#bigc').innerHTML = `${arrow(c)} <span class="mute">${esc(when(best.t))}</span>`;
+    return;
+  }
+  if (x > geo.Wd - geo.RM) return;
+  let near = null, d = 22;
+  for (const [rid, pts] of geo.sets) { const dy = Math.abs(geo.Y(valAt(pts, t)) - y); if (dy < d) { d = dy; near = rid; } }
+  svg.style.cursor = near != null ? 'pointer' : 'default';
+  if (String(near) !== String(hover)) { hover = near == null ? null : String(near); chart(); }
+  if (near != null) {
+    const tm = byR[near], v = valAt(geo.sets.find(s => s[0] == near)[1], t);
+    tip.className = 'tip card'; tip.style.left = Math.min(Math.max(x, 90), geo.Wd - 110) + 'px'; tip.style.top = Math.max(0, y - 58) + 'px';
+    tip.innerHTML = `<b style="color:${colorOf(near)}">${esc(tm.sym)}</b> ${esc(tm.name)}<br><span class="num">${fmt(v)}</span> · ${esc(when(t))} · <span class="mute">click to open</span>`;
+  } else tip.textContent = '';
+}
+function onLeave() { const tip = $('#tip'); tip.textContent = ''; tip.className = 'tip'; $('#chart').style.cursor = 'default'; if (view != null) { $('#xh')?.setAttribute('opacity', 0); headTeam(byR[view]); } else if (hover != null) { hover = null; chart(); } }
 
+let artTab = null;
+function artHTML() {
+  const secs = (L.articles || []).filter(s => s.items?.length);
+  if (!secs.length) return '<p class="empty">No articles loaded on the last update.</p>';
+  if (!secs.find(s => s.key === artTab)) artTab = secs[0].key;
+  const cur = secs.find(s => s.key === artTab);
+  return `<div class="tabs" role="tablist">${secs.map(s => `<button role="tab" data-tab="${esc(s.key)}" aria-selected="${s.key === artTab}">${esc(s.label)}</button>`).join('')}</div>
+    ${cur.items.map(a => `<a class="art" href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.desc || a.title)}"><span class="at">${esc(a.title)}</span><span class="as">${esc(a.source || '')}${a.source ? ' · ' : ''}${esc(ago(a.t))}<span class="go">Read ↗</span></span></a>`).join('')}`;
+}
 function sideMarket() {
   const ch = T.map(t => [t, change(t.rid)?.pct]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
-  const mv = xs => xs.map(([t, c]) => `<li><button class="tag" data-go="${t.rid}">${esc(t.sym)}</button><span class="mute" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="num ${cls(c)}">${arrow(c)}</span></li>`).join('');
+  const mv = xs => xs.map(([t, c]) => `<li><button class="tag" data-go="${t.rid}" style="color:${colorOf(t.rid)}">${esc(t.sym)}</button><span class="mute" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="num ${cls(c)}">${arrow(c)}</span></li>`).join('');
   const ev = events(null).slice(0, 15);
   $('#side').innerHTML = `<section><h3>Biggest movers · ${range}</h3>${ch.length ? `<ul class="list">${mv(ch.slice(0, 3))}${mv(ch.slice(-3).reverse())}</ul>` : '<p class="empty">Not enough history for this range yet.</p>'}</section>
-    <section><h3>Market news · ${range}</h3>${ev.length ? ev.map(e => evHTML(e)).join('') : '<p class="empty">No news on rostered players in this window.</p>'}</section>`;
+    <section><h3>This week in the NFL</h3><div id="arts">${artHTML()}</div></section>
+    <section><h3>League news · ${range}</h3>${ev.length ? ev.map(e => evHTML(e)).join('') : '<p class="empty">No news on rostered players in this window.</p>'}</section>`;
 }
+function rosterHTML(t) {
+  const R = t.roster || t.top || [], order = ['Starter', 'Bench', 'Taxi', 'IR'];
+  const groups = order.map(g => [g, R.filter(p => (p.slot || 'Bench') === g)]).filter(g => g[1].length);
+  return `<h2 style="font-size:20px;margin-top:22px">Roster</h2><div style="overflow-x:auto"><table class="roster"><thead><tr><th>Player</th><th>Pos</th><th class="hs">NFL</th><th class="hs">Age</th><th>Value</th><th class="hs">30-day</th></tr></thead><tbody>${
+    groups.map(([g, ps]) => `<tr class="grp"><td colspan="6">${g === 'Starter' ? 'Best lineup' : g}</td></tr>` + ps.map(p => `<tr><td>${esc(p.name)}${p.inj ? `<span class="inj">${esc(p.inj)}</span>` : ''}</td><td>${esc(p.pos)}</td><td class="hs">${esc(p.nfl)}</td><td class="num hs">${p.age ?? '—'}</td><td class="num">${fmt(p.v, 0)}</td><td class="num hs ${cls(p.t30 || null)}">${p.t30 ? (p.t30 > 0 ? '+' : '') + fmt(p.t30, 0) : '—'}</td></tr>`).join('')).join('')}</tbody></table></div>
+    <p class="mute" style="font-size:12.5px">Value is the dynasty trade value used for pricing; 30-day is its change across the trade market.</p>`;
+}
+
 function sideTeam(t) {
   const r = rating(t), pct = k => r.total ? Math.round(r.count[k] / r.total * 100) : 0;
   const gap = (tgt[t.rid] - cur[t.rid]) / cur[t.rid] * 100;
@@ -277,7 +338,7 @@ function sideTeam(t) {
       <p class="mute" style="font-size:12.5px;margin:10px 0 0">Target prices the roster on dynasty value, picks and age only: what it is worth once this season stops mattering.</p></section>
     <section><h3>What drives the price</h3>${M.FACTORS.map(f => { const z = t.zz?.[f.k], w = z == null ? 0 : Math.min(50, Math.abs(z) * 20); return `<div class="drv" title="${esc(f.tip)}"><span>${esc(f.name)}</span><div class="bar"><i style="${z >= 0 ? 'left' : 'right'}:50%;width:${w}%;background:var(--${z >= 0 ? 'up' : 'dn'})"></i></div><span class="num">${raw[f.k]}</span></div>`; }).join('')}</section>
     <section><h3>Why it moved · ${range}</h3>${ev.length ? ev.map(e => evHTML(e, t.rid)).join('') : '<p class="empty">No news on this roster in this window.</p>'}</section>
-    <section><h3>Top assets</h3><ul class="list">${t.top.map(a => `<li><span>${esc(a.name)} <span class="mute">${esc(a.pos)} · ${esc(a.nfl)}</span>${a.inj ? `<span class="inj">${esc(a.inj)}</span>` : ''}</span><span class="num">${fmt(a.v, 0)} <span class="${cls(a.t30)}" title="30-day trade value trend">${a.t30 ? (a.t30 > 0 ? '▲' : '▼') : ''}</span></span></li>`).join('')}</ul></section>
+    <section><h3>Most valuable players</h3><ul class="list">${t.top.slice(0, 5).map(a => `<li><span>${esc(a.name)} <span class="mute">${esc(a.pos)} · ${esc(a.nfl)}</span>${a.inj ? `<span class="inj">${esc(a.inj)}</span>` : ''}</span><span class="num">${fmt(a.v, 0)} <span class="${cls(a.t30)}" title="30-day trade value trend">${a.t30 ? (a.t30 > 0 ? '▲' : '▼') : ''}</span></span></li>`).join('')}</ul></section>
     <section><h3>Picks, next three drafts</h3><p style="margin:0;font-size:14px">${t.picks.map(p => `${p.y} ${ord(p.rd)}${p.from ? ` <span class="mute">(via ${esc(byR[p.from]?.sym || '#' + p.from)})</span>` : ''}`).join(' · ') || 'None'}</p></section>`;
 }
 
@@ -301,7 +362,7 @@ function render() {
   const t = view != null ? byR[view] : null, c = t ? change(t.rid)?.pct : rc.reduce((a, b) => a + b, 0);
   document.documentElement.style.setProperty('--rc', c == null || c >= 0 ? 'var(--up)' : 'var(--dn)');
   rangesBar(); tape(); board();
-  if (t) { headTeam(t); sideTeam(t); } else { headMarket(); sideMarket(); }
+  if (t) { headTeam(t); sideTeam(t); $('#why').innerHTML = rosterHTML(t); } else { headMarket(); sideMarket(); $('#why').innerHTML = ''; }
   chart();
 }
 function route() { const m = /^#team-(\d+)$/.exec(location.hash); view = m && byR[m[1]] ? m[1] : null; hover = null; render(); if (view != null) scrollTo({ top: 0, behavior: 'smooth' }); }
@@ -310,6 +371,7 @@ const go = rid => { location.hash = rid === '' || rid == null ? '' : 'team-' + r
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-r]'); if (r && r.closest('#ranges')) { range = r.dataset.r; store.set('lx:range', range); render(); return; }
   const row = e.target.closest('#board tr[data-r]'); if (row) { go(row.dataset.r); return; }
+  const tb = e.target.closest('[data-tab]'); if (tb) { artTab = tb.dataset.tab; $('#arts').innerHTML = artHTML(); return; }
   const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
 });
 $('#board').addEventListener('keydown', e => { const row = e.target.closest('tr[data-r]'); if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(row.dataset.r); } });
@@ -317,6 +379,8 @@ $('#board').addEventListener('pointerover', e => { if (view != null) return; con
 $('#board').addEventListener('pointerleave', () => { if (view == null && hover != null) { hover = null; chart(); } });
 addEventListener('hashchange', route);
 const ro = new ResizeObserver(() => chart()); ro.observe($('#chart'));
+$('#chart').addEventListener('pointermove', onMove); $('#chart').addEventListener('pointerleave', onLeave);
+$('#chart').addEventListener('click', () => { if (view == null && hover != null) go(hover); });
 header(); tunePanel(); route();
 })();
 </script>
