@@ -31,7 +31,7 @@ await fs.mkdir(DATA, { recursive: true });
 
 const state = await get(S + '/v1/state/nfl');
 const stage = M.stageOf(state);
-const hist = await readJSON('history.json', { snaps: [], backfilled: false, fullSince: null });
+const hist = await readJSON('history.json', { snaps: [], fullSince: null });
 
 // Throttle: one full update per hour, all year.
 const lastFull = hist.snaps.filter(s => s.s === 'full').at(-1);
@@ -144,40 +144,82 @@ const target = M.priceTeams(teams, cfg.TARGET_WEIGHTS);
 const crowdFC = M.zs(teams.map(t => t.crowd.fc)), crowdWire = M.zs(teams.map(t => t.crowd.wire));
 teams.forEach((t, i) => { t.price = priced[t.rid].price; t.z = priced[t.rid].z; t.target = target[t.rid].price; t.crowdZ = { fc: crowdFC[i], wire: crowdWire[i] }; });
 
-// ── backfill scoring-only history (once) ──
-const weekTime = (yr, w) => Date.UTC(+yr, 8, 9, 12) + (w - 1) * 7 * 86400e3; // ≈ Tuesday after week w
-function fieldSnaps(yr, weeks, ridMap) {
-  const out = [], run = {};
-  weeks.forEach((wk, i) => {
-    const sc = wk.filter(m => ridMap(m.roster_id) != null).map(m => [ridMap(m.roster_id), m.points || 0]);
-    if (!sc.some(x => x[1] > 0)) return;
-    for (const [rid, p] of sc) { const a = run[rid] ||= { w: 0, g: 0, n: 0, pts: 0 }; a.w += sc.filter(x => x[0] !== rid && x[1] < p).length; a.g += sc.length - 1; a.n++; a.pts += p; }
-    const rows = Object.entries(run).map(([rid, a]) => ({ rid, ppg: a.pts / a.n, allplay: a.w / a.g }));
-    out.push({ t: weekTime(yr, i + 1), p: round(M.fieldPrice(rows)), s: 'field' });
-  });
-  return out;
-}
+// ── rebuild daily history back to the startup draft (runs once; bump REBUILD_V to redo) ──
+const REBUILD_V = 2, DAY = 86400e3;
 const round = o => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, Math.round(x * 100) / 100]));
-if (!hist.backfilled) {
-  const snaps = fieldSnaps(season, matchups, rid => byR[rid] ? rid : null);
-  let prevId = league.previous_league_id, n = 0;
-  while (prevId && prevId !== '0' && n < cfg.BACKFILL_SEASONS - 1) {
-    const [pl, pr] = await Promise.all([get(`${S}/v1/league/${prevId}`), get(`${S}/v1/league/${prevId}/rosters`)]);
-    if (!pl || !pr) break;
-    const toNow = Object.fromEntries(pr.map(r => [r.roster_id, teams.find(t => t.owner_id && t.owner_id === r.owner_id)?.rid ?? (byR[r.roster_id] ? r.roster_id : null)]));
-    const wks = await Promise.all(Array.from({ length: pl.settings?.last_scored_leg || 17 }, (_, i) => get(`${S}/v1/league/${prevId}/matchups/${i + 1}`).catch(() => [])));
-    snaps.push(...fieldSnaps(pl.season, wks, rid => toNow[rid]));
-    prevId = pl.previous_league_id; n++;
+const laborDay = (() => { const d = new Date(Date.UTC(+season, 8, 1, 16)); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); })();
+const weekDone = w => laborDay + (8 + 7 * (w - 1)) * DAY;          // Tuesday morning after week w's Monday game
+const kickoff = laborDay + 3 * DAY, seasonEnd = weekDone(17) + DAY;
+const stageAt = t => t >= kickoff - DAY && t < seasonEnd ? 'in' : 'off';
+
+async function rebuild() {
+  const drafts = (await get(`${S}/v1/league/${L}/drafts`).catch(() => [])) || [];
+  const startup = drafts.filter(d => d.status === 'complete').sort((a, b) => (a.start_time || 0) - (b.start_time || 0))[0];
+  const dpicks = startup ? ((await get(`${S}/v1/draft/${startup.draft_id}/picks`).catch(() => [])) || []) : [];
+  const start = startup ? (startup.last_picked || startup.start_time) : kickoff - 14 * DAY;
+  // Value at the startup draft = today's value of whoever is ranked at that draft slot; drifts linearly to today's value.
+  const ladder = Object.keys(fc ? val : seasonPts).map(v).sort((a, b) => b - a);
+  const repl = ladder[Math.min(ladder.length - 1, dpicks.length || 250)] || 0;
+  const draftVal = {}; for (const p of dpicks) if (p.player_id) draftVal[p.player_id] = ladder[p.pick_no - 1] ?? repl;
+  const valAt = (id, t) => { const now = v(id), j = draftVal[id] ?? Math.min(now, repl), f = Math.min(1, Math.max(0, (t - start) / (NOW - start))); return j + (now - j) * f; };
+
+  // Every transaction this season, newest first.
+  const txs = new Map();
+  const all = await Promise.all(Array.from({ length: 19 }, (_, w) => get(`${S}/v1/league/${L}/transactions/${w}`).catch(() => [])));
+  for (const tx of all.flat()) if (tx?.status === 'complete') txs.set(tx.transaction_id, tx);
+  const log = [...txs.values()].sort((a, b) => (b.status_updated || 0) - (a.status_updated || 0));
+
+  // Historical weekly projections.
+  const projWeeks = inThisSeason ? state.week : Math.min(lastWeek + 1, 18);
+  const projBy = await Promise.all(Array.from({ length: projWeeks }, (_, i) => i + 1 >= +state.week && inThisSeason ? Promise.resolve(pp)
+    : get(`${S}/projections/nfl/${season}/${i + 1}?season_type=regular&position[]=QB&position[]=RB&position[]=WR&position[]=TE&position[]=K&position[]=DEF`)
+      .then(r => Object.fromEntries((r || []).map(x => [x.player_id, x.stats?.[ptsKey] ?? x.stats?.pts_ppr ?? 0]))).catch(() => null)));
+
+  // Walk backwards from today's rosters, undoing transactions as we pass them.
+  const rost = Object.fromEntries(teams.map(t => [t.rid, new Set(t.ids)]));
+  const own = {}; for (let y = yr0; y < yr0 + 3; y++) for (let rd = 1; rd <= rounds; rd++) for (const t of teams) own[`${y}-${rd}-${t.rid}`] = t.rid;
+  for (const t of traded) if (+t.season >= yr0 && +t.season < yr0 + 3) own[`${t.season}-${t.round}-${t.roster_id}`] = t.owner_id;
+  const firstFull = hist.snaps.find(s => s.s === 'full')?.t ?? NOW;
+  const times = []; for (let t = Math.ceil(start / DAY) * DAY + 16 * 3600e3; t < firstFull - 3600e3; t += DAY) times.push(t);
+  for (let w = 1; w <= lastWeek; w++) if (weekDone(w) < firstFull) times.push(weekDone(w) - 1);   // a point right after each scored week
+  times.sort((a, b) => b - a);
+  const out = []; let k = 0;
+  for (const t of times) {
+    while (k < log.length && (log[k].status_updated || 0) > t) {
+      const tx = log[k++];
+      for (const [id, rid] of Object.entries(tx.adds || {})) rost[rid]?.delete(id);
+      for (const [id, rid] of Object.entries(tx.drops || {})) rost[rid]?.add(id);
+      for (const d of tx.draft_picks || []) { const key = `${d.season}-${d.round}-${d.roster_id}`; if (key in own) own[key] = d.previous_owner_id; }
+    }
+    const done = matchups.filter((_, i) => weekDone(i + 1) <= t), ap = allPlay(done), wk = done.length + 1;
+    const pj = stageAt(t) === 'in' ? projBy[wk - 1] : null, yrs = (NOW - t) / (365.25 * DAY);
+    const rows = teams.map(team => {
+      const ids = [...rost[team.rid]], vv = id => valAt(id, t), lu = M.bestLineup(ids, slots, vv, posOf);
+      const tv = ids.reduce((a, id) => a + (P[id]?.age ? vv(id) : 0), 0), a = ap[team.rid];
+      return { rid: team.rid, raw: {
+        value: ids.reduce((s, id) => s + (lu.ids.has(id) ? 1 : 0.5) * vv(id), 0),
+        prod: a ? a.pts / a.n : null, allplay: a ? a.w / a.g : null,
+        proj: pj ? M.bestLineup(ids, slots, id => pj[id], posOf).total : null,
+        picks: Object.entries(own).filter(([, o]) => o === team.rid).reduce((s, [key]) => { const [y, rd] = key.split('-'); return s + pv(+y, +rd); }, 0),
+        youth: tv ? ids.reduce((s, id) => s + (P[id]?.age ? vv(id) * (P[id].age - yrs) : 0), 0) / tv : null } };
+    });
+    const pr = M.priceTeams(rows, cfg.WEIGHTS[stageAt(t)]);
+    out.push({ t, p: round(Object.fromEntries(rows.map(r => [r.rid, pr[r.rid].price]))), s: 'est' });
   }
-  hist.snaps = [...snaps.filter(s => s.t < NOW), ...hist.snaps].sort((a, b) => a.t - b.t);
-  hist.backfilled = true;
+  return { snaps: out, from: start, txCount: log.length, draft: !!startup };
+}
+if (hist.rebuilt !== REBUILD_V) {
+  const r = await rebuild();
+  hist.snaps = [...hist.snaps.filter(s => s.s === 'full'), ...r.snaps].sort((a, b) => a.t - b.t);
+  hist.rebuilt = REBUILD_V; hist.rebuiltFrom = r.from;
+  console.log(`Rebuilt ${r.snaps.length} daily prices from ${new Date(r.from).toISOString().slice(0, 10)} (${r.txCount} transactions replayed, startup draft ${r.draft ? 'found' : 'not found'})`);
 }
 hist.fullSince ??= NOW;
 hist.snaps.push({ t: NOW, p: round(Object.fromEntries(teams.map(t => [t.rid, t.price]))), s: 'full' });
 
-// prune: every hourly snapshot for 10 days, daily to 120 days, weekly beyond
-const bucket = (t) => { const age = NOW - t; return age < 10 * 86400e3 ? Math.floor(t / 3600e3) : age < 120 * 86400e3 ? 'd' + Math.floor(t / 86400e3) : 'w' + Math.floor(t / 604800e3); };
-const keep = new Map(); for (const s of hist.snaps) keep.set(s.s + bucket(s.t), s);
+// prune live snapshots: hourly for 10 days, then one per day (rebuilt daily points are kept as-is)
+const bucket = s => s.s !== 'full' ? 'e' + s.t : NOW - s.t < 10 * DAY ? 'h' + Math.floor(s.t / 3600e3) : 'd' + Math.floor(s.t / DAY);
+const keep = new Map(); for (const s of hist.snaps) keep.set(bucket(s), s);
 hist.snaps = [...keep.values()].sort((a, b) => a.t - b.t);
 
 // ── news & events ──
