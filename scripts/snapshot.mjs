@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import cfg from '../config.js';
 import * as M from '../model.js';
 import { simulate } from './postseason.mjs';
+import { loadValues } from './values.mjs';
 const SCALE = cfg.SCALE ?? M.DEFAULTS.SCALE, BENCH = cfg.BENCH_WEIGHT ?? M.DEFAULTS.BENCH_WEIGHT;
 const ADJUST = cfg.ADJUST ?? M.DEFAULTS.ADJUST, TARGET = cfg.TARGET ?? M.DEFAULTS.TARGET;
 
@@ -93,10 +94,10 @@ const rec = league.scoring_settings?.rec ?? 1;
 const ptsKey = rec >= 1 ? 'pts_ppr' : rec >= 0.5 ? 'pts_half_ppr' : 'pts_std';
 const week = Math.max(1, state.week || 1);
 
-const [P, matchups, fc, proj, trendAdd, trendDrop, news, ...txWeeks] = await Promise.all([
+const [P, matchups, VAL, proj, trendAdd, trendDrop, news, ...txWeeks] = await Promise.all([
   tryGet(S + '/v1/players/nfl', 'players').then(r => r || {}),
   Promise.all(Array.from({ length: lastWeek }, (_, i) => get(`${S}/v1/league/${L}/matchups/${i + 1}`).catch(() => []))),
-  tryGet(`https://api.fantasycalc.com/values/current?isDynasty=true&numQbs=${sf ? 2 : 1}&numTeams=${league.total_rosters || 12}&ppr=${rec}`, 'fantasycalc'),
+  loadValues({ get, getText, sf, teams: league.total_rosters || 12, rec }),
   inThisSeason ? tryGet(`${S}/projections/nfl/${season}/${state.week}?season_type=regular&position[]=QB&position[]=RB&position[]=WR&position[]=TE&position[]=K&position[]=DEF`, 'projections') : null,
   tryGet(`${S}/v1/players/nfl/trending/add?lookback_hours=24&limit=300`, 'trending'),
   tryGet(`${S}/v1/players/nfl/trending/drop?lookback_hours=24&limit=300`, 'trending'),
@@ -105,13 +106,12 @@ const [P, matchups, fc, proj, trendAdd, trendDrop, news, ...txWeeks] = await Pro
 ]);
 
 // ── values ──
-const val = {}, trend30 = {}, pickVal = {};
-for (const x of fc || []) {
-  const id = x.player?.sleeperId;
-  if (id) { val[id] = x.value; trend30[id] = x.trend30Day || 0; }
-  const m = /(\d{4}).*?(1st|2nd|3rd|4th)/.exec(x.player?.name || '');
-  if (x.player?.position === 'PICK' && m) { const k = m[1] + '-' + (['1st', '2nd', '3rd', '4th'].indexOf(m[2]) + 1); (pickVal[k] ||= []).push(x.value); }
-}
+// several public sources, rescaled to one scale and combined (see values.mjs)
+const { val, pickVal, trend30, bySource } = VAL;
+const fc = VAL.ok.length > 0;   // true when at least one value source loaded
+for (const s of VAL.sources) feeds['values_' + s.key] = s.skipped ? null : !!s.ok;
+feeds.fantasycalc = VAL.ok.length > 0;
+console.log('Value sources: ' + VAL.sources.map(s => `${s.name} ${s.skipped ? 'skipped' : s.ok ? s.players + ' players' : 'FAILED'}`).join(' · '));
 const pv = (y, rd) => { const a = pickVal[y + '-' + rd]; return a ? a.reduce((s, v) => s + v, 0) / a.length : (fc ? 0 : [0, 60, 25, 10, 4][rd] || 0); };
 const pp = {}; for (const x of proj || []) pp[x.player_id] = x.stats?.[ptsKey] ?? x.stats?.pts_ppr ?? 0;
 const seasonPts = {}; for (const wk of matchups) for (const m of wk) for (const [pid, pts] of Object.entries(m.players_points || {})) seasonPts[pid] = (seasonPts[pid] || 0) + pts;
@@ -163,7 +163,7 @@ const teams = rosters.map(r => {
   const slotOf = id => (r.taxi || []).includes(id) ? 'Taxi' : (r.reserve || []).includes(id) ? 'IR' : (useReal ? setIds.has(id) : lu.ids.has(id)) ? 'Starter' : 'Bench';
   const roster = ids.map(id => ({
     id, name: nameOf(id), pos: posOf(id) || '', nfl: P[id]?.team || 'FA', age: P[id]?.age || null, v: Math.round(v(id)),
-    inj: P[id]?.injury_status || null, t30: trend30[id] || 0, slot: slotOf(id), ls: slotName[id] || null, pj: pp[id] != null ? +(+pp[id]).toFixed(1) : null,
+    inj: P[id]?.injury_status || null, t30: trend30[id] || 0, vs: bySource[id] || null, w: lu.ids.has(id) ? 1 : BENCH, slot: slotOf(id), ls: slotName[id] || null, pj: pp[id] != null ? +(+pp[id]).toFixed(1) : null,
   })).sort((a, b) => b.v - a.v);
   const top = roster.slice(0, 8);
   return {
@@ -196,7 +196,7 @@ const crowdFC = M.zs(teams.map(t => t.crowd.fc)), crowdWire = M.zs(teams.map(t =
 teams.forEach((t, i) => { t.price = priced[t.rid].price; t.base = +priced[t.rid].base.toFixed(2); t.adj = +priced[t.rid].adj.toFixed(4); t.z = priced[t.rid].z; t.target = target[t.rid].price; t.crowdZ = { fc: crowdFC[i], wire: crowdWire[i] }; });
 
 // ── rebuild daily history back to the startup draft (runs once; bump REBUILD_V to redo) ──
-const REBUILD_V = 4, DAY = 86400e3;
+const REBUILD_V = 5, DAY = 86400e3;
 const round = o => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, Math.round(x * 100) / 100]));
 const laborDay = (() => { const d = new Date(Date.UTC(+season, 8, 1, 16)); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); })();
 const weekDone = w => laborDay + (8 + 7 * (w - 1)) * DAY;          // Tuesday morning after week w's Monday game
@@ -370,26 +370,89 @@ if (stage === 'in' && lastWeek >= 1) {
   const futureWeeks = []; for (let w = lastWeek + 1; w <= regEnd; w++) futureWeeks.push(w);
   const future = await Promise.all(futureWeeks.map(w => get(`${S}/v1/league/${L}/matchups/${w}`).catch(() => []).then(r => r || [])));
   const bracket = lastWeek >= regEnd ? await get(`${S}/v1/league/${L}/winners_bracket`).catch(() => null) : null;
+  const losers = lastWeek >= regEnd ? await get(`${S}/v1/league/${L}/losers_bracket`).catch(() => null) : null;
   try {
     post = simulate(teams.map(t => ({ rid: t.rid, wins: t.wins, losses: t.losses, ties: t.ties, pf: t.pf, division: t.division, projNow: t.projSet ?? t.projBest })),
       matchups, future, { playoffTeams: league.settings?.playoff_teams || 6, divisions: league.settings?.divisions || 0, bracket: Array.isArray(bracket) && bracket.length ? bracket : null });
     const divNames = {}; for (let d = 1; d <= (league.settings?.divisions || 0); d++) divNames[d] = league.metadata?.[`division_${d}`] || `Division ${d}`;
-    post = { updated: NOW, lastWeek, playoffStart, regEnd, divNames, ...post };
+    post = { updated: NOW, lastWeek, playoffStart, regEnd, divNames, losersBracket: Array.isArray(losers) && losers.length ? losers : null, ...post };
     feeds.postseason = true;
   } catch (e) { console.warn('postseason', e.message); feeds.postseason = false; }
 }
 
+// ── why prices moved: compare with saved baselines from 1 day / 1 week / 1 month ago ──
+const BL = await readJSON('baselines.json', { snaps: [] });
+const avgV = (() => { const v = teams.map(x => x.raw.value).filter(x => x > 0); return v.reduce((a, b) => a + b, 0) / (v.length || 1); })();
+const blNow = { t: NOW, avg: avgV, teams: Object.fromEntries(teams.map(x => [x.rid, { adj: x.adj, V: x.raw.value, price: +x.price.toFixed(2), pl: Object.fromEntries(x.roster.map(p => [p.id, [p.v, p.w]])) }])) };
+const nameOfAny = id => nameOf(id);
+const attrib = {};
+for (const [label, span] of [['1D', DAY], ['1W', 7 * DAY], ['1M', 30 * DAY]]) {
+  const cands = BL.snaps.filter(s => s.t <= NOW - span * 0.75);
+  const S0 = cands.at(-1); if (!S0) continue;
+  for (const x of teams) {
+    const o = S0.teams[x.rid]; if (!o) continue;
+    const n = blNow.teams[x.rid], k = SCALE / avgV * (1 + o.adj);
+    const b0 = SCALE * o.V / S0.avg, b1 = SCALE * n.V / avgV;
+    const adjust = b1 * (n.adj - o.adj), market = SCALE * o.V * (1 / avgV - 1 / S0.avg) * (1 + o.adj);
+    const values = [], added = [], dropped = []; let lineup = 0;
+    for (const [id, [v1, w1]] of Object.entries(n.pl)) {
+      const old = o.pl[id];
+      if (!old) { added.push({ name: nameOfAny(id), pts: v1 * w1 * k }); continue; }
+      const dv = (v1 - old[0]) * old[1] * k; if (Math.abs(dv) > 0.005) values.push({ name: nameOfAny(id), pts: dv });
+      lineup += v1 * (w1 - old[1]) * k;
+    }
+    for (const [id, [v0, w0]] of Object.entries(o.pl)) if (!n.pl[id]) dropped.push({ name: nameOfAny(id), pts: -v0 * w0 * k });
+    const r2 = a => a.sort((p, q) => Math.abs(q.pts) - Math.abs(p.pts)).map(p => ({ name: p.name, pts: +p.pts.toFixed(2) }));
+    const total = x.price - (o.price ?? b0 * (1 + o.adj));
+    const sum = adjust + market + values.reduce((a, p) => a + p.pts, 0) + added.reduce((a, p) => a + p.pts, 0) + dropped.reduce((a, p) => a + p.pts, 0) + lineup;
+    (attrib[x.rid] ||= {})[label] = { since: S0.t, total: +total.toFixed(2), adjust: +adjust.toFixed(2), market: +market.toFixed(2), lineup: +lineup.toFixed(2), other: +(total - sum).toFixed(2),
+      values: r2(values).slice(0, 5), valuesTotal: +values.reduce((a, p) => a + p.pts, 0).toFixed(2), added: r2(added), dropped: r2(dropped) };
+  }
+}
+// keep one baseline every 6 hours for 2 days, then one a day for 35 days
+BL.snaps.push(blNow);
+{ const keep = new Map(); for (const s of BL.snaps) { const age = NOW - s.t; if (age > 35 * DAY) continue; const key = age < 2 * DAY ? 'q' + Math.floor(s.t / (6 * 3600e3)) : 'd' + Math.floor(s.t / DAY); if (!keep.has(key)) keep.set(key, s); } BL.snaps = [...keep.values()].sort((a, b) => a.t - b.t); }
+if (!BL.snaps.includes(blNow)) BL.snaps.push(blNow);
+
+// ── model report card: did higher-priced teams win their games? ──
+const report = (() => {
+  const rows = [];
+  const priceAt = t => { let s = null; for (const x of hist.snaps) { if (x.t <= t) s = x; else break; } return s; };
+  for (let w = 1; w <= lastWeek; w++) {
+    const wk = matchups[w - 1] || [], snap = priceAt(weekDone(w) - 5 * DAY); if (!snap) continue;
+    const prior = matchups.slice(0, w - 1), wins = {}, pts = {}, gp = {};
+    for (const pw of prior) { const by = {}; for (const m of pw) if (m.matchup_id != null) (by[m.matchup_id] ||= []).push(m); for (const pr of Object.values(by)) if (pr.length === 2) { const [a, b] = pr; if (a.points > b.points) wins[a.roster_id] = (wins[a.roster_id] || 0) + 1; else if (b.points > a.points) wins[b.roster_id] = (wins[b.roster_id] || 0) + 1; } for (const m of pw) { pts[m.roster_id] = (pts[m.roster_id] || 0) + (m.points || 0); gp[m.roster_id] = (gp[m.roster_id] || 0) + 1; } }
+    const by = {}; for (const m of wk) if (m.matchup_id != null && (m.points || 0) > 0) (by[m.matchup_id] ||= []).push(m);
+    let games = 0, price = 0, record = 0, ppg = 0;
+    const call = (x, y, aWon) => x === y ? 0.5 : (x > y) === aWon ? 1 : 0;
+    for (const pr of Object.values(by)) {
+      if (pr.length !== 2) continue; const [a, b] = pr; if (a.points === b.points) continue;
+      const aWon = a.points > b.points, pa = snap.p[a.roster_id], pb = snap.p[b.roster_id]; if (pa == null || pb == null) continue;
+      games++; price += call(pa, pb, aWon); record += call(wins[a.roster_id] || 0, wins[b.roster_id] || 0, aWon);
+      ppg += w > 1 ? call(pts[a.roster_id] / gp[a.roster_id], pts[b.roster_id] / gp[b.roster_id], aWon) : 0.5;
+    }
+    // rank correlation between price and that week's points
+    const rs = wk.filter(m => snap.p[m.roster_id] != null && (m.points || 0) > 0), rank = arr => { const o = arr.map((v, i) => [v, i]).sort((p, q) => p[0] - q[0]), r = []; o.forEach(([, i], k) => r[i] = k); return r; };
+    let rho = null; if (rs.length > 3) { const a = rank(rs.map(m => snap.p[m.roster_id])), b = rank(rs.map(m => m.points)), n = rs.length; rho = 1 - 6 * a.reduce((s, x, i) => s + (x - b[i]) ** 2, 0) / (n * (n * n - 1)); }
+    if (games) rows.push({ week: w, live: snap.s === 'full', games, price, record, ppg, rho: rho == null ? null : +rho.toFixed(2) });
+  }
+  const tot = f => { const r = rows.filter(f), g = r.reduce((a, x) => a + x.games, 0); return g ? { games: g, price: +(r.reduce((a, x) => a + x.price, 0) / g * 100).toFixed(1), record: +(r.reduce((a, x) => a + x.record, 0) / g * 100).toFixed(1), ppg: +(r.reduce((a, x) => a + x.ppg, 0) / g * 100).toFixed(1), rho: +(r.filter(x => x.rho != null).reduce((a, x) => a + x.rho, 0) / (r.filter(x => x.rho != null).length || 1)).toFixed(2) } : null; };
+  return { rows, live: tot(x => x.live), rebuilt: tot(x => !x.live), all: tot(() => true) };
+})();
+
 // ── write ──
 await writeJSON('latest.json', {
-  articles, headlines, trendingTop,
+  articles, headlines, trendingTop, reportCard: report, avgValue: Math.round(avgV),
+  valueSources: VAL.sources.map(({ key, name, url, ok, players, skipped }) => ({ key, name, url, ok: !!ok, players, skipped: skipped || null })),
   updated: NOW, stage, season, week: state.week, lastWeek,
   league: { name: league.name, id: L, sf, rec, size: teams.length, slots }, feeds,
   weights: ADJUST[stage], targetWeights: TARGET, scale: SCALE, bench: BENCH,
-  teams: teams.map(({ ids, owner_id, ...t }) => ({ ...t, raw: round(t.raw), price: +t.price.toFixed(2), target: +t.target.toFixed(2) })),
+  teams: teams.map(({ ids, owner_id, ...t }) => ({ ...t, attrib: attrib[t.rid] || null, raw: round(t.raw), price: +t.price.toFixed(2), target: +t.target.toFixed(2) })),
 });
 await writeJSON('history.json', hist);
 await writeJSON('news.json', newsFile);
 await writeJSON('moves.json', movesFile);
+await writeJSON('baselines.json', BL);
 if (post) await writeJSON('postseason.json', post);
 { // keep drafts from earlier seasons of the league too
   const prev = await readJSON('draft.json', { drafts: [] }), byId = new Map(prev.drafts.map(d => [d.id, d]));
