@@ -49,7 +49,7 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 <div class="wrap">
   <header>
     <div><h1 id="lname">League Stock Exchange</h1><div class="meta" id="meta"></div>
-      <nav class="pages" aria-label="Pages"><a href="#" data-page="market">Market</a><a href="#log" data-page="log">League log</a><a href="#post" data-page="post" hidden>Postseason</a></nav></div>
+      <nav class="pages" aria-label="Pages"><a href="#" data-page="market">Market</a><a href="#log" data-page="log">League log</a><a href="#post" data-page="post" hidden>Postseason</a><a href="#about" data-page="about">How it works</a></nav></div>
     <div class="meta" id="feeds"></div>
   </header>
 </div>
@@ -62,6 +62,12 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 .pages{display:flex;gap:6px;margin-top:12px}.pages a{text-decoration:none;font-weight:600;font-size:15px;padding:6px 14px;border-radius:999px;color:var(--mute)}.pages a[aria-current=page]{background:var(--ink);color:var(--bg)}.pages a:hover:not([aria-current]){color:var(--ink)}
 #logpage,#postpage{padding-bottom:60px}
 h2.ph{font-size:20px;margin:30px 0 10px}
+#aboutpage{padding-bottom:60px}.prose{max-width:74ch}.prose h3{font-size:17px;margin:22px 0 6px}.prose p{margin:0 0 10px}.prose .lead{font-size:18px}
+.formula{font-size:17px;font-weight:600;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0 6px}.formula span{white-space:nowrap}
+.rcgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:12px}.rcbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px}.rcrow{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:5px 0;border-top:1px solid var(--line)}
+.srcs{padding-left:18px}.srcs li{margin:4px 0}
+.at .atsub{padding-left:10px;font-size:13px}.at .atsub .scn{border-top:0;padding:2px 0}
+.spread{display:block;font-size:11px;color:var(--mute);font-weight:400}
 .divs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}.divcard{border:1px solid var(--line);border-radius:12px;padding:16px}.divcard h3{font-size:17px;margin-bottom:6px}
 .divcard .fp{display:block;font-size:11.5px;color:var(--mute);font-weight:400}.divpath{border-top:1px solid var(--line);margin-top:12px}
 .move.wide{grid-column:span 2}@media(max-width:700px){.move.wide{grid-column:auto}}
@@ -146,6 +152,7 @@ aside h3{font-size:17px;margin-bottom:10px}
 .ev a{text-decoration:none}.ev a:hover{text-decoration:underline}
 .tag{font:600 12px "Inter",system-ui,sans-serif;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:4px;cursor:pointer;background:none}
 .empty{color:var(--mute);font-size:14px}
+.credits{font-size:12.5px;color:var(--mute);padding-block:18px 40px;border-top:1px solid var(--line)}.credits a{color:inherit}
 .mhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .moves{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .move{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
@@ -163,6 +170,7 @@ aside h3{font-size:17px;margin-bottom:10px}
 </main>
 <section id="logpage" class="wrap" hidden></section>
 <section id="postpage" class="wrap" hidden></section>
+<section id="aboutpage" class="wrap" hidden></section>
 
 <style>
 #tune{border-top:1px solid var(--line);padding-block:26px 50px}
@@ -172,6 +180,7 @@ textarea{width:100%;font:13px "Inter",system-ui,sans-serif;background:var(--card
 .btn{border:0;background:var(--ink);color:var(--bg);border-radius:6px;min-height:44px;padding:0 18px;font-weight:600}
 </style>
 <section id="tune" class="wrap" hidden></section>
+<footer class="wrap credits" id="credits"></footer>
 
 <script type="module">
 import * as M from './model.js';
@@ -227,7 +236,9 @@ const rating = t => M.analysts({ price: cur[t.rid], target: tgt[t.rid], mom: cha
 function header() {
   $('#lname').textContent = L.league.name + ' Exchange';
   $('#meta').innerHTML = `${esc(L.season)} · ${L.league.size} teams · ${L.league.sf ? 'Superflex' : '1QB'} · ${L.league.rec == 1 ? 'PPR' : L.league.rec == 0.5 ? 'Half PPR' : 'Standard'} <span class="badge">${L.stage === 'in' ? 'In-season model' : 'Offseason model'}</span> <span class="badge">Updated ${esc(ago(L.updated))}</span>`;
-  const f = L.feeds || {}, lab = { sleeper: 'Sleeper', players: 'Players', fantasycalc: 'Trade values', projections: 'Projections', trending: 'Trending', news: 'News' };
+  const f = { ...(L.feeds || {}) }, lab = { sleeper: 'Sleeper', players: 'Players', projections: 'Projections', trending: 'Trending', news: 'News' };
+  for (const s of L.valueSources || []) if (!s.skipped) { f['vs_' + s.key] = s.ok; lab['vs_' + s.key] = s.name; }
+  if (!(L.valueSources || []).length) lab.fantasycalc = 'Trade values';
   $('#feeds').innerHTML = Object.entries(lab).filter(([k]) => k in f).map(([k, n]) => `<span class="badge" title="${f[k] ? 'Loaded' : 'Failed on the last update'}"><span class="${f[k] ? 'up' : 'dn'}">●</span> ${n}</span>`).join('');
 }
 function rangesBar() {
@@ -557,6 +568,7 @@ function renderPost() {
     ${P.divisions ? `<h2 class="ph">Division race</h2>${divisionHTML()}` : ''}
     <h2 class="ph">Futures</h2>${futuresHTML()}
     <h2 class="ph">${P.live ? 'Playoff bracket' : 'Projected playoff bracket'}</h2>${bracketHTML()}
+    <h2 class="ph">Consolation bracket</h2>${consolationHTML()}
     ${scen}
     <p class="mute" style="font-size:12.5px;margin-top:26px">How this works: each team's weekly score is simulated from its scores this season (pulled toward the league average early on, and toward Sleeper's projection for this week's lineup). Seeds follow record, then points for${P.divisions ? '; division winners are seeded first' : ''}. Your league's exact tiebreakers may differ slightly.</p>`;
 }
@@ -578,6 +590,80 @@ function bracketHTML() {
   const champs = [...P.teams].filter(r => r.champ > 0).sort((a, b) => b.champ - a.champ).slice(0, 6);
   return `<div class="bracket"><div class="bcol"><div class="bh">${g1.length > 2 ? 'Quarterfinals' : 'Semifinals'}</div>${r1.join('')}</div>${g1.length > 2 ? `<div class="bcol"><div class="bh">Semifinals</div>${r2.join('')}</div>` : ''}<div class="bcol"><div class="bh">Championship odds</div>${champs.map(r => slot({ rid: r.rid, p: r.champ, seed: (P.seeds || []).find(s => String(s.rid) === String(r.rid))?.seed })).join('')}</div></div>
     <p class="mute" style="font-size:12.5px;margin:8px 0 0">Seeds are each team's most likely finish. Percentages in the first round are each team's chance to win that game; on the right, the chance to win it all.</p>`;
+}
+
+// ── "How it works" page (#about): plain-English pricing explanation + model report card ──
+function renderAbout() {
+  const w = L.weights || {}, tw = L.targetWeights || {}, rc = L.reportCard, src = (L.valueSources || []);
+  const mix = M.ADJ.map(k => [M.FACTORS.find(f => f.k === k).name, w[k] || 0]).filter(x => x[1] > 0), mixTot = mix.reduce((a, x) => a + x[1], 0) || 1;
+  const pc = x => x == null ? '—' : x.toFixed(1).replace('.0', '') + '%';
+  const card = (lab, r) => r ? `<div class="rcbox"><div class="bh">${lab} · ${r.games} games</div>
+      <div class="rcrow"><span>Higher <b>price</b> won</span><b class="${r.price >= Math.max(r.record, r.ppg) ? 'up' : ''}">${pc(r.price)}</b></div>
+      <div class="rcrow"><span>Better <b>record</b> won</span><b>${pc(r.record)}</b></div>
+      <div class="rcrow"><span>Higher <b>points per game</b> won</span><b>${pc(r.ppg)}</b></div>
+      <div class="rcrow"><span>Coin flip</span><b class="mute">50%</b></div>
+      <div class="rcrow"><span>Price vs. that week's points (rank correlation, −1 to 1)</span><b>${r.rho == null ? '—' : r.rho.toFixed(2)}</b></div></div>` : '';
+  const verdict = r => !r ? '' : r.games < 24 ? 'Too few games to judge yet; check back after a few more weeks.' : r.price >= r.record + 3 && r.price >= r.ppg + 3 ? 'The price is beating both simple baselines. The model is adding real information.' : r.price >= Math.max(r.record, r.ppg) - 3 ? 'The price is roughly as good as the simple baselines. Fine, not special yet.' : 'The price is doing worse than the simple baselines. The weights probably need tuning.';
+  $('#aboutpage').innerHTML = `<div class="mhead" style="margin-top:22px"><h2 style="font-size:28px">How prices work</h2></div>
+  <div class="prose">
+    <p class="lead">Every team is a stock. Its price says how strong the franchise is <b>compared with the rest of the league</b>: ${SC} is exactly league average, 120 is 20% above it.</p>
+    <div class="formula">Price = ${SC} × <span>(roster value ÷ league-average roster value)</span> × <span>(1 + season adjustment)</span></div>
+    <h3>1 · Roster value (the base)</h3>
+    <p>Each player gets a dynasty trade value, averaged from ${src.filter(s => !s.skipped).length} public sources (below). A team's roster value adds up its <b>best possible lineup at full value</b> and its bench at ${Math.round((L.bench ?? 0.5) * 100)}%. Dividing by the league average turns it into "how much more talent than a typical team," so a roster worth 30% more than average starts at about ${Math.round(SC * 1.3)}. Byes, injuries and lineup mistakes never touch this part; only trades, pickups and changes in player values do.</p>
+    <h3>2 · Season adjustment (capped at ±${w.cap ?? 20}%)</h3>
+    <p>This nudges the base up or down for how the team is doing ${L.stage === 'in' ? 'this season' : 'heading into next season'}. It blends: ${mix.map(([n, v]) => `<b>${esc(n.toLowerCase())}</b> (${Math.round(v / mixTot * 100)}%)`).join(', ')}. Each is scored against the other teams, combined, then squeezed so it can never move the price more than ${w.cap ?? 20}%. A clearly good team gets roughly +10%; only an extreme one gets close to the cap. In the offseason the cap drops and the mix shifts to draft picks and age.</p>
+    <h3>3 · Long-term price target</h3>
+    <p>The same roster value, adjusted only for draft picks and age (cap ±${tw.cap ?? 15}%): what the team is worth once this season stops mattering. The "Long-term value" analyst compares it with today's price.</p>
+    <h3>4 · Analyst ratings</h3>
+    <p>Six simple rules each vote Buy, Hold or Sell: long-term value vs. price, the past week's momentum, how the trade market values this roster's players over 30 days, Sleeper waiver adds and drops, schedule luck (record vs. all-play), and roster age.</p>
+    <h3>5 · When prices change</h3>
+    <p>The job re-prices the league twice an hour, all year. Rosters, lineups, live scores and roster moves on the page come straight from Sleeper every 5 minutes. Before live tracking began, prices were rebuilt from your league's transaction log, with player values estimated from startup draft position, so those older points are estimates.</p>
+    <h3>What the price is not</h3>
+    <p>It is relative, so the league as a whole never "goes up"; one team rising means others fall. It is not a prediction of this week's game, and the trade values are the market's opinion, not facts.</p>
+  </div>
+  <h2 class="ph">Model report card</h2>
+  <p class="mute" style="margin:0 0 12px;max-width:72ch">Each week, for every head-to-head game: did the team with the higher price going into the week win? Compared with two simple rules anyone could use. Weeks before live tracking use rebuilt prices, which had some hindsight in their player values, so the <b>live</b> numbers are the honest test.</p>
+  ${rc && rc.all ? `<div class="rcgrid">${card('Live tracking', rc.live)}${card('Rebuilt weeks', rc.rebuilt)}${card('All weeks', rc.all)}</div>
+    <p style="font-size:14.5px"><b>Verdict:</b> ${esc(verdict(rc.live || rc.all))}</p>
+    <div style="overflow-x:auto"><table class="stand"><thead><tr><th>Week</th><th>Prices</th><th>Games</th><th>Price right</th><th>Record right</th><th>PPG right</th><th class="hs">Correlation</th></tr></thead><tbody>${rc.rows.slice().reverse().map(r => `<tr><td>Week ${r.week}</td><td class="mute">${r.live ? 'Live' : 'Rebuilt'}</td><td class="num">${r.games}</td><td class="num"><b>${r.price % 1 ? r.price.toFixed(1) : r.price}</b>/${r.games}</td><td class="num">${r.record % 1 ? r.record.toFixed(1) : r.record}/${r.games}</td><td class="num">${r.ppg % 1 ? r.ppg.toFixed(1) : r.ppg}/${r.games}</td><td class="num hs">${r.rho == null ? '—' : r.rho.toFixed(2)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">The report card fills in once a week of games has been played with prices recorded.</p>'}
+  <h2 class="ph">Value sources</h2>
+  <ul class="srcs">${src.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a> <span class="mute">· ${s.skipped ? esc(s.skipped) : s.ok ? `${Number(s.players).toLocaleString('en-US')} players on the last update` : 'did not load on the last update'}</span></li>`).join('')}</ul>
+  <p class="mute" style="font-size:12.5px">Each source is put on one scale (its top 150 players are matched to FantasyCalc's), then combined per player: the middle value when three or more sources have him, otherwise the average. If a source is down, the others carry on. Values by FantasyCalc, DynastyProcess, Dynasty Dealer and RosterAudit.com.</p>`;
+}
+// why the price moved (selected range, falling back to the nearest one we have)
+function attribHTML(t) {
+  const A = t.attrib; if (!A) return '<p class="empty">Builds up over the first day of live tracking.</p>';
+  const key = A[range] ? range : ['1D', '1W', '1M'].find(k => A[k]); const a = A[key]; if (!a) return '<p class="empty">Builds up over the first day of live tracking.</p>';
+  const sg = x => `<b class="${x > 0.005 ? 'up' : x < -0.005 ? 'dn' : 'mute'}">${x > 0 ? '+' : x < 0 ? '−' : ''}${fmt(Math.abs(x), 2)}</b>`;
+  const line = (lab, x, sub) => Math.abs(x) < 0.005 && !sub ? '' : `<div class="at"><div class="scn"><span>${lab}</span>${sg(x)}</div>${sub || ''}</div>`;
+  const items = (arr, n = 4) => arr.length ? `<div class="atsub">${arr.slice(0, n).map(p => `<div class="scn"><span>${esc(p.name)}</span>${sg(p.pts)}</div>`).join('')}${arr.length > n ? `<div class="mute">+${arr.length - n} more</div>` : ''}</div>` : '';
+  const addT = a.added.reduce((s, p) => s + p.pts, 0), dropT = a.dropped.reduce((s, p) => s + p.pts, 0);
+  return `<div class="scn" style="border:0;font-size:15px"><span>Since ${esc(when(a.since))}${key !== range ? ` <span class="mute">(${key})</span>` : ''}</span>${sg(a.total)}</div>
+    ${line('Players added', addT, items(a.added))}${line('Players dropped or traded', dropT, items(a.dropped))}
+    ${line('Player value changes', a.valuesTotal, items(a.values))}
+    ${line('Lineup changes', a.lineup)}
+    ${line('Rest of the league', a.market, '<div class="atsub mute">Other teams got more (or less) valuable, which moves the league average.</div>')}
+    ${line('Season adjustment', a.adjust, '<div class="atsub mute">Scoring, all-play record, projection, picks and age versus the league.</div>')}
+    ${Math.abs(a.other) >= 0.05 ? line('Rounding and other', a.other) : ''}`;
+}
+// consolation bracket (Sleeper's losers bracket once it exists, otherwise projected)
+function consolationHTML() {
+  const P = POST, sym = r => byR[r]?.sym || '#' + r;
+  const slot = (rid, note, cl = '') => rid == null ? `<div class="bt tbd">${esc(note || 'TBD')}</div>` : `<button class="bt ${cl}" data-go="${rid}">${byR[rid] ? av(byR[rid], 22) : ''}<span class="bn">${esc(sym(rid))}</span></button>`;
+  if (P.losersBracket) {
+    const B = P.losersBracket, rounds = [...new Set(B.map(m => m.r))].sort((a, b) => a - b);
+    return `<div class="bracket">${rounds.map((r, i) => `<div class="bcol"><div class="bh">${i === rounds.length - 1 ? 'Consolation final' : 'Round ' + r}</div>${B.filter(m => m.r === r).map(m => `<div class="bg">${[['t1', 't1_from'], ['t2', 't2_from']].map(([k, f]) => m[k] != null ? slot(m[k], '', m.w != null ? (m.w === m[k] ? 'won' : 'lost') : '') : slot(null, m[f]?.w ? 'Winner of game ' + m[f].w : m[f]?.l ? 'Loser of game ' + m[f].l : 'TBD')).join('')}${m.p ? `<div class="bt tbd" style="font-size:12px">Decides place ${esc(m.p)}</div>` : ''}</div>`).join('')}</div>`).join('')}</div>
+      <p class="mute" style="font-size:12.5px;margin:8px 0 0">Sleeper's consolation bracket for your league. Winners are in green.</p>`;
+  }
+  const out = [...P.teams].sort((a, b) => a.avgRank - b.avgRank).slice(P.playoffTeams);
+  if (out.length < 2) return '<p class="empty">No consolation bracket for this league size.</p>';
+  let Pp = 1; while (Pp < out.length) Pp *= 2;
+  let o = [1]; while (o.length < Pp) { const n = o.length * 2; o = o.flatMap(s => [s, n + 1 - s]); }
+  const seeds = out.map((r, i) => ({ seed: i + 1, rid: r.rid })), games = [];
+  for (let k = 0; k < o.length; k += 2) games.push([seeds[o[k] - 1], seeds[o[k + 1] - 1]]);
+  const wp = (a, b) => P.winP?.[a]?.[b];
+  return `<div class="bracket" style="max-width:440px"><div class="bcol"><div class="bh">Consolation round 1 (projected)</div>${games.map(([a, b]) => `<div class="bg">${a && b ? [a, b].map((x, j) => `<button class="bt" data-go="${x.rid}"><span class="sd">${x.seed}</span>${av(byR[x.rid], 22)}<span class="bn">${esc(sym(x.rid))}</span><span class="bp">${wp(x.rid, (j ? a : b).rid) != null ? pctTxt(wp(x.rid, (j ? a : b).rid)) : ''}</span></button>`).join('') : `<button class="bt" data-go="${(a || b).rid}"><span class="sd">${(a || b).seed}</span>${av(byR[(a || b).rid], 22)}<span class="bn">${esc(sym((a || b).rid))}</span></button><div class="bt tbd">Bye</div>`}</div>`).join('')}</div></div>
+    <p class="mute" style="font-size:12.5px;margin:8px 0 0">The ${out.length} teams that miss the playoffs, seeded by most likely finish. Sleeper's real consolation bracket replaces this once the regular season ends; depending on your league's setting, it is either a consolation bracket or a "toilet bowl" where the loser advances.</p>`;
 }
 
 function rosterHTML(t) {
@@ -603,7 +689,7 @@ function rosterHTML(t) {
   const started = (me?.points || 0) > 0 || (opp?.points || 0) > 0;
   const banner = me ? `<div class="matchup">${side(t, me, false)}<div class="mid"><div class="vs">Week ${esc(LIVE.week)}</div><div class="vs">${opp ? 'vs' : 'no matchup'}</div></div>${ot ? side(ot, opp, true) : '<div></div>'}<div class="mfoot">${started ? 'Live score from Sleeper' : 'Not started yet'} · projections are Sleeper’s, for each team’s current lineup</div></div>` : '';
   return `<div class="mhead" style="margin-top:22px"><h2 style="font-size:20px">${L.stage === 'in' ? 'This week’s roster' : 'Roster'}</h2>${liveNote()}</div>${banner}<div style="overflow-x:auto"><table class="roster"><thead><tr><th>Slot</th><th>Player</th><th class="hs">NFL</th><th class="hs">Age</th><th class="hs">Proj</th>${hasPts ? '<th>Pts</th>' : ''}<th>Value</th><th class="hs">30-day</th></tr></thead><tbody>${
-    groups.map(([g, ps]) => `<tr class="grp"><td colspan="${hasPts ? 8 : 7}">${g === 'Starter' ? (real ? 'Starting lineup (set in Sleeper)' : 'Best lineup') : g}</td></tr>` + ps.map(p => `<tr><td class="mute">${esc(g === 'Starter' ? (SLOTLAB[p.ls] || p.ls || p.pos) : p.pos)}</td><td>${esc(p.name)} <span class="mute">${g === 'Starter' ? esc(p.pos) : ''}</span>${p.inj ? `<span class="inj">${esc(p.inj)}</span>` : ''}${fresh.has(p.id) ? '<span class="newp">New</span>' : ''}</td><td class="hs">${esc(p.nfl || '')}</td><td class="num hs">${p.age ?? '—'}</td><td class="num hs">${p.pj != null ? fmt(p.pj, 1) : '—'}</td>${hasPts ? `<td class="num" style="font-weight:600">${g === 'Starter' && pts[p.id] != null ? fmt(pts[p.id], 1) : g === 'Starter' ? '0.0' : '<span class="mute">' + (pts[p.id] ? fmt(pts[p.id], 1) : '') + '</span>'}</td>` : ''}<td class="num">${p.v != null ? fmt(p.v, 0) : '<span class="mute" title="Priced at the next update">pending</span>'}</td><td class="num hs ${cls(p.t30 || null)}">${p.t30 ? (p.t30 > 0 ? '+' : '') + fmt(p.t30, 0) : '—'}</td></tr>`).join('')).join('')}</tbody></table></div>
+    groups.map(([g, ps]) => `<tr class="grp"><td colspan="${hasPts ? 8 : 7}">${g === 'Starter' ? (real ? 'Starting lineup (set in Sleeper)' : 'Best lineup') : g}</td></tr>` + ps.map(p => `<tr><td class="mute">${esc(g === 'Starter' ? (SLOTLAB[p.ls] || p.ls || p.pos) : p.pos)}</td><td>${esc(p.name)} <span class="mute">${g === 'Starter' ? esc(p.pos) : ''}</span>${p.inj ? `<span class="inj">${esc(p.inj)}</span>` : ''}${fresh.has(p.id) ? '<span class="newp">New</span>' : ''}</td><td class="hs">${esc(p.nfl || '')}</td><td class="num hs">${p.age ?? '—'}</td><td class="num hs">${p.pj != null ? fmt(p.pj, 1) : '—'}</td>${hasPts ? `<td class="num" style="font-weight:600">${g === 'Starter' && pts[p.id] != null ? fmt(pts[p.id], 1) : g === 'Starter' ? '0.0' : '<span class="mute">' + (pts[p.id] ? fmt(pts[p.id], 1) : '') + '</span>'}</td>` : ''}<td class="num"${p.vs ? ` title="${esc(Object.entries(p.vs).map(([k, x]) => ((L.valueSources || []).find(s => s.key === k)?.name || k) + ' ' + Math.round(x).toLocaleString('en-US')).join(' · '))}"` : ''}>${p.v != null ? fmt(p.v, 0) : '<span class="mute" title="Priced at the next update">pending</span>'}${p.vs && Object.keys(p.vs).length > 1 ? `<span class="spread" title="How much the sources disagree">±${fmt((Math.max(...Object.values(p.vs)) - Math.min(...Object.values(p.vs))) / 2, 0)}</span>` : ''}</td><td class="num hs ${cls(p.t30 || null)}">${p.t30 ? (p.t30 > 0 ? '+' : '') + fmt(p.t30, 0) : '—'}</td></tr>`).join('')).join('')}</tbody></table></div>
     <p class="mute" style="font-size:12.5px">${lr ? 'Roster and lineup are live from Sleeper. ' : ''}Value is the dynasty trade value used in the price, from the update ${esc(ago(L.updated))}${fresh.size ? '; players marked New join the price at the next update' : ''}.</p>`;
 }
 
@@ -613,7 +699,8 @@ function sideTeam(t) {
   const raw = { value: fmt(t.raw.value, 0), prod: fmt(t.raw.prod, 1), allplay: t.raw.allplay == null ? '—' : (t.raw.allplay * 100).toFixed(0) + '%', proj: fmt(t.raw.proj, 1), picks: fmt(t.raw.picks, 0), youth: t.raw.youth ? t.raw.youth.toFixed(1) + ' y' : '—' };
   const ord = n => n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n] || 'th');
   const ev = events(t.rid).slice(0, 12);
-  $('#side').innerHTML = `<section><h3>Analyst ratings</h3>
+  $('#side').innerHTML = `<section><h3>Why the price moved</h3>${attribHTML(t)}</section>
+    <section><h3>Analyst ratings</h3>
     <div class="rate"><div class="ring ${r.rating === 'Buy' ? 'up' : r.rating === 'Sell' ? 'dn' : 'mute'}">${pct(r.rating)}%<small>say ${r.rating}</small></div>
     <div>${['Buy', 'Hold', 'Sell'].map(k => `<div class="rb"><span>${k}</span><div><i style="width:${pct(k)}%;background:var(--${k === 'Buy' ? 'up' : k === 'Sell' ? 'dn' : 'hold'})"></i></div><span class="num">${pct(k)}%</span></div>`).join('')}</div></div>
     <ul class="votes">${r.votes.map(v => `<li><b>${esc(v.name)}</b><span class="chip ${v.vote}">${v.vote}</span><small>${esc(v.why)}</small></li>`).join('')}</ul></section>
@@ -671,11 +758,12 @@ function render() {
   chart();
 }
 function route() {
-  const page = location.hash === '#log' ? 'log' : location.hash === '#post' && postReady() ? 'post' : 'market', isLog = page !== 'market';
+  const page = location.hash === '#log' ? 'log' : location.hash === '#about' ? 'about' : location.hash === '#post' && postReady() ? 'post' : 'market', isLog = page !== 'market';
   document.querySelectorAll('.pages a').forEach(a => { if (a.dataset.page === page) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  $('main').hidden = isLog; $('.ranges').hidden = isLog; $('#logpage').hidden = page !== 'log'; $('#postpage').hidden = page !== 'post';
+  $('main').hidden = isLog; $('.ranges').hidden = isLog; $('#logpage').hidden = page !== 'log'; $('#postpage').hidden = page !== 'post'; $('#aboutpage').hidden = page !== 'about';
   if (page === 'log') { view = null; renderLog(); scrollTo({ top: 0 }); return; }
   if (page === 'post') { view = null; renderPost(); scrollTo({ top: 0 }); return; }
+  if (page === 'about') { view = null; renderAbout(); scrollTo({ top: 0 }); return; }
   const m = /^#team-(\d+)$/.exec(location.hash); view = m && byR[m[1]] ? m[1] : null; hover = null; render(); if (view != null) scrollTo({ top: 0, behavior: 'smooth' });
 }
 const go = rid => { location.hash = rid === '' || rid == null ? '' : 'team-' + rid; };
@@ -700,6 +788,7 @@ $('#chart').addEventListener('pointermove', onMove); $('#chart').addEventListene
 $('#chart').addEventListener('click', () => { if (view == null && hover != null) go(hover); });
 POST = await getJSON('data/postseason.json').catch(() => null);
 if (postReady()) $('.pages a[data-page=post]').hidden = false;
+$('#credits').innerHTML = (L.valueSources || []).filter(s => !s.skipped).length ? 'Player values by ' + (L.valueSources || []).filter(s => !s.skipped).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name === 'Roster Audit' ? 'RosterAudit.com' : s.name)}</a>`).join(' · ') + ' · data from <a href="https://sleeper.com" target="_blank" rel="noopener">Sleeper</a> · <a href="#about">How prices work</a>' : '';
 header(); tunePanel(); route();
 pullLive(); setInterval(pullLive, 5 * 60e3);
 // tell viewers when the hourly job has published new prices
