@@ -196,7 +196,7 @@ const crowdFC = M.zs(teams.map(t => t.crowd.fc)), crowdWire = M.zs(teams.map(t =
 teams.forEach((t, i) => { t.price = priced[t.rid].price; t.base = +priced[t.rid].base.toFixed(2); t.adj = +priced[t.rid].adj.toFixed(4); t.z = priced[t.rid].z; t.target = target[t.rid].price; t.crowdZ = { fc: crowdFC[i], wire: crowdWire[i] }; });
 
 // ── rebuild daily history back to the startup draft (runs once; bump REBUILD_V to redo) ──
-const REBUILD_V = 5, DAY = 86400e3;
+const REBUILD_V = 6, DAY = 86400e3;
 const round = o => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, Math.round(x * 100) / 100]));
 const laborDay = (() => { const d = new Date(Date.UTC(+season, 8, 1, 16)); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); })();
 const weekDone = w => laborDay + (8 + 7 * (w - 1)) * DAY;          // Tuesday morning after week w's Monday game

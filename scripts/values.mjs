@@ -3,8 +3,8 @@
 //   DynastyProcess  – open data on GitHub (values from FantasyPros expert rankings), updated weekly
 //   Dynasty Dealer  – free public API (values from real Sleeper trades); 1QB dynasty only, so skipped in superflex leagues
 //   Roster Audit    – free public API (values from real trades)
-// Each source is rescaled so its top 150 players average the same as the reference source, then the
-// sources are combined per player: the median when 3+ sources have the player, otherwise the mean.
+// Each source's ranking is mapped onto the reference value curve (FantasyCalc), then the sources are
+// combined per player: the median when 3+ sources have the player, otherwise the mean.
 
 const ROUND = { '1st': 1, '2nd': 2, '3rd': 3, '4th': 4 };
 export function pickKey(text) {
@@ -74,22 +74,38 @@ export async function loadValues({ get, getText, sf, teams, rec }) {
     })()),
   ]);
 
-  // put every source on the reference scale (FantasyCalc when available)
+  // Sources disagree a lot on how steep the curve is (how much a star is worth versus depth),
+  // so each source only votes on WHERE a player ranks. The reference curve (FantasyCalc when
+  // available) then says what that rank is worth. This keeps one consistent star-vs-depth curve.
   const ok = Object.keys(S).filter(k => S[k].ok);
-  const top = k => Object.values(players[k]).sort((a, b) => b - a).slice(0, 150);
   const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
   const ref = ok.includes('fc') ? 'fc' : ok[0];
-  const scale = {}; for (const k of ok) scale[k] = mean(top(ref)) / (mean(top(k)) || 1);
+  const curve = ref ? Object.values(players[ref]).sort((a, b) => b - a) : [];
+  const atRank = r => { // value of the r-th best player (0-based, fractional) on the reference curve
+    if (!curve.length) return 0; const n = curve.length;
+    if (r <= 0) return curve[0];
+    if (r < n - 1) { const i = Math.floor(r), f = r - i; return curve[i] * (1 - f) + curve[i + 1] * f; }
+    return curve[n - 1] * Math.max(0.2, 1 - (r - (n - 1)) / n);   // deeper than the reference list: taper gently
+  };
+  const sortedBy = {}; for (const k of ok) sortedBy[k] = Object.entries(players[k]).sort((a, b) => b[1] - a[1]);
+  const rankOfValue = (k, v) => { // fractional rank a value would have in source k's list
+    const L = sortedBy[k]; if (!L.length) return 0; if (v >= L[0][1]) return 0;
+    for (let i = 1; i < L.length; i++) if (v >= L[i][1]) { const hi = L[i - 1][1], lo = L[i][1]; return i - 1 + (hi - v) / ((hi - lo) || 1); }
+    return L.length - 1 + (L.at(-1)[1] - v) / (L.at(-1)[1] || 1);
+  };
+  const norm = {}; for (const k of ok) { norm[k] = {}; sortedBy[k].forEach(([id], i) => { norm[k][id] = atRank(i); }); }
 
   const combine = arr => { if (!arr.length) return 0; const s = [...arr].sort((a, b) => a - b); if (s.length >= 3) { const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; } return mean(s); };
   const ids = new Set(ok.flatMap(k => Object.keys(players[k])));
   const val = {}, bySource = {};
   for (const id of ids) {
-    const each = {}; for (const k of ok) if (players[k][id] != null) each[k] = Math.round(players[k][id] * scale[k]);
+    const each = {}; for (const k of ok) if (norm[k][id] != null) each[k] = Math.round(norm[k][id]);
     val[id] = combine(Object.values(each)); bySource[id] = each;
   }
+  // picks: place each pick's value in that source's player ranking, then read the reference curve
   const pickVal = {};
-  for (const k of ok) for (const [key, arr] of Object.entries(picks[k] || {})) (pickVal[key] ||= []).push(mean(arr) * scale[k]);
+  for (const k of ok) for (const [key, arr] of Object.entries(picks[k] || {})) (pickVal[key] ||= []).push(atRank(rankOfValue(k, mean(arr))));
+  const scale = {}; for (const k of ok) scale[k] = 1;
 
   const sources = Object.entries(S).map(([key, s]) => ({ key, ...s, players: Object.keys(players[key] || {}).length, scale: scale[key] ? +scale[key].toFixed(3) : null }));
   return { val, pickVal, trend30, bySource, sources, ok };
