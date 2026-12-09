@@ -19,12 +19,17 @@ export default function mock(url, now) {
   const u = new URL(url), p = u.pathname;
   const leagueId = p.match(/league\/(\d+)/)?.[1];
   const prev = leagueId === '900';
+  if (u.hostname === 'news.google.com' || u.hostname === 'www.cbssports.com') {
+    const q = u.searchParams.get('q') || 'nfl', topics = { start: ['Start/Sit Week 15: Trust the rookie RBs', 'Week 15 sleepers and busts', 'Lineup landmines for the fantasy playoffs'], matchup: ['Week 15 matchup preview: Lions at Bears', 'Every Week 15 game, predicted', 'Bills vs. Chiefs: keys to the game'], trade: ['Commanders acquire veteran pass rusher in late deal', 'Grading the latest NFL trade'], signs: ['Ravens sign RB off practice squad', 'Jets place starting LT on injured reserve', 'Dolphins release veteran WR'] };
+    const k = Object.keys(topics).find(x => q.includes(x)) || 'signs', list = u.hostname === 'www.cbssports.com' ? ['CBS: Week 15 injury report roundup', 'CBS: Playoff picture after Week 14', 'CBS: Coach on the hot seat'] : topics[k];
+    return `<rss><channel>${list.map((t, i) => `<item><title><![CDATA[${t} - Sample Source]]></title><link>https://example.com/${k}/${i}</link><pubDate>${new Date(now - (i + 1) * 7 * 3600e3).toUTCString()}</pubDate><source url="https://example.com">Sample Source</source><description>Sample summary for testing.</description></item>`).join('')}</channel></rss>`;
+  }
   if (p === '/v1/players/nfl') return Object.fromEntries(ids.map(id => [id, { ...players[id], injury_status: rnd(+id + Math.floor(seed / 30)) > 0.93 ? ['Questionable', 'Out', 'IR'][+id % 3] : null }]));
   if (p === '/v1/state/nfl') return { season: '2026', week: 14, season_type: 'regular', leg: 14 };
   if (p.match(/^\/v1\/league\/\d+$/)) return { name: 'Chucktown Dynasty League', season: prev ? '2025' : '2026', total_rosters: 12, previous_league_id: prev ? null : '900',
     settings: { last_scored_leg: prev ? 17 : 13, draft_rounds: 4 }, scoring_settings: { rec: 1 }, roster_positions: ['QB', 'RB', 'RB', 'WR', 'WR', 'WR', 'TE', 'FLEX', 'SUPER_FLEX', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN'] };
   if (p.endsWith('/users')) return names.map((n, i) => ({ user_id: 'u' + (i + 1), display_name: i ? 'owner' + (i + 1) : 'jack', metadata: { team_name: n } }));
-  if (p.endsWith('/rosters')) return names.map((_, i) => { const r = i + 1, w = Math.round(rnd(r * 3) * 12); return { roster_id: r, owner_id: 'u' + r, players: rosterOf(r), settings: { wins: w, losses: 13 - w, fpts: 1450 + Math.round(rnd(r) * 400), fpts_decimal: 40 } }; });
+  if (p.endsWith('/rosters')) return names.map((_, i) => { const r = i + 1, w = Math.round(rnd(r * 3) * 12); return { roster_id: r, owner_id: 'u' + r, players: rosterOf(r), taxi: rosterOf(r).slice(19, 20), reserve: rosterOf(r).slice(20, 21), settings: { wins: w, losses: 13 - w, fpts: 1450 + Math.round(rnd(r) * 400), fpts_decimal: 40 } }; });
   if (p.endsWith('/traded_picks')) return [{ season: '2027', round: 1, roster_id: 5, owner_id: 1, previous_owner_id: 5 }, { season: '2027', round: 2, roster_id: 1, owner_id: 7, previous_owner_id: 1 }];
   if (p.match(/matchups\/(\d+)/)) { const w = +p.match(/matchups\/(\d+)/)[1]; return names.map((_, i) => { const r = i + 1, pp = {}; rosterOf(r).slice(0, 10).forEach((id, k) => pp[id] = +(rnd(w * 31 + r * 7 + k + (prev ? 500 : 0)) * 25).toFixed(2)); return { roster_id: r, matchup_id: Math.ceil(r / 2), points: +(95 + rnd(w * 13 + r * (prev ? 5 : 3)) * 70 + (r % 4) * 6).toFixed(2), players_points: pp }; }); }
   if (u.hostname === 'api.fantasycalc.com') return [
