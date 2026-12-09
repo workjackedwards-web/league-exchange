@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────
 export default {
   // The long number in your Sleeper URL: sleeper.com/leagues/<THIS>/...
-  LEAGUE_ID: 'PASTE_YOUR_LEAGUE_ID',
+  LEAGUE_ID: '1372064672332677120',
 
   // Factor weights. Any numbers work; they are relative to each other.
   // The model switches sets automatically by the NFL calendar.
