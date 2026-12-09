@@ -50,9 +50,9 @@ const state = await get(S + '/v1/state/nfl');
 const stage = M.stageOf(state);
 const hist = await readJSON('history.json', { snaps: [], fullSince: null });
 
-// Throttle: one full update per hour, all year.
+// Throttle: an update at least every hour, all year.
 const lastFull = hist.snaps.filter(s => s.s === 'full').at(-1);
-const gap = 50 * 60e3;
+const gap = 25 * 60e3;   // two scheduled checks an hour; skip if the last update is under 25 min old
 if (!process.env.FORCE && lastFull && NOW - lastFull.t < gap) { console.log('Up to date; skipping.'); process.exit(0); }
 
 const L = cfg.LEAGUE_ID;
@@ -117,7 +117,15 @@ const teams = rosters.map(r => {
   const u = uById[r.owner_id] || {};
   const name = u.metadata?.team_name || u.display_name || 'Team ' + r.roster_id;
   const ids = (r.players || []).filter(Boolean);
+  // VALUE uses the best possible lineup (by trade value): steady, ignores byes, benching and mistakes.
   const lu = M.bestLineup(ids, slots, v, posOf);
+  // THIS WEEK uses the lineup the owner actually set in Sleeper (in season), so a bad lineup costs points this week only.
+  const real = (r.starters || []).map((id, i) => [id, slots[i]]).filter(([id]) => id && id !== '0');
+  const useReal = stage === 'in' && real.length >= Math.ceil(slots.length * 0.6);
+  const setIds = new Set(useReal ? real.map(x => x[0]) : []);
+  const slotName = Object.fromEntries(useReal ? real : []);
+  const projBest = proj ? M.bestLineup(ids, slots, id => pp[id], posOf).total : null;
+  const projSet = proj && useReal ? real.reduce((a, [id]) => a + (pp[id] || 0), 0) : null;
   const value = ids.reduce((a, id) => a + (lu.ids.has(id) ? 1 : BENCH) * v(id), 0);
   const tv = ids.reduce((a, id) => a + (P[id]?.age ? v(id) : 0), 0);
   const age = tv ? ids.reduce((a, id) => a + (P[id]?.age ? v(id) * P[id].age : 0), 0) / tv : null;
@@ -130,17 +138,17 @@ const teams = rosters.map(r => {
   picks.sort((a, b) => a.y - b.y || a.rd - b.rd);
   const s = r.settings || {}, games = (s.wins || 0) + (s.losses || 0) + (s.ties || 0);
   const pf = (s.fpts || 0) + (s.fpts_decimal || 0) / 100;
-  const slotOf = id => (r.taxi || []).includes(id) ? 'Taxi' : (r.reserve || []).includes(id) ? 'IR' : lu.ids.has(id) ? 'Starter' : 'Bench';
+  const slotOf = id => (r.taxi || []).includes(id) ? 'Taxi' : (r.reserve || []).includes(id) ? 'IR' : (useReal ? setIds.has(id) : lu.ids.has(id)) ? 'Starter' : 'Bench';
   const roster = ids.map(id => ({
     id, name: nameOf(id), pos: posOf(id) || '', nfl: P[id]?.team || 'FA', age: P[id]?.age || null, v: Math.round(v(id)),
-    inj: P[id]?.injury_status || null, t30: trend30[id] || 0, slot: slotOf(id),
+    inj: P[id]?.injury_status || null, t30: trend30[id] || 0, slot: slotOf(id), ls: slotName[id] || null, pj: pp[id] != null ? +(+pp[id]).toFixed(1) : null,
   })).sort((a, b) => b.v - a.v);
   const top = roster.slice(0, 8);
   return {
-    rid: r.roster_id, owner_id: r.owner_id, name, owner: u.display_name || '',
+    rid: r.roster_id, owner_id: r.owner_id, name, owner: u.display_name || '', lineup: useReal ? 'sleeper' : 'best', projBest: projBest == null ? null : +projBest.toFixed(1), projSet: projSet == null ? null : +projSet.toFixed(1), core: [...lu.ids],
     avatar: (u.metadata?.avatar && /^https:/.test(u.metadata.avatar)) ? u.metadata.avatar : u.avatar ? `https://sleepercdn.com/avatars/thumbs/${u.avatar}` : null,
     pa: (s.fpts_against || 0) + (s.fpts_against_decimal || 0) / 100, streak: r.metadata?.streak || null, sym: symOf[r.roster_id] || symbol(name), ids,
-    raw: { value, prod: games ? pf / games : null, allplay: null, proj: proj ? M.bestLineup(ids, slots, id => pp[id], posOf).total : null, picks: picks.reduce((a, p) => a + pv(p.y, p.rd), 0), youth: age },
+    raw: { value, prod: games ? pf / games : null, allplay: null, proj: projSet ?? projBest, picks: picks.reduce((a, p) => a + pv(p.y, p.rd), 0), youth: age },
     wins: s.wins || 0, losses: s.losses || 0, ties: s.ties || 0, pf, games, picks, top, roster,
     crowd: { fc: ids.reduce((a, id) => a + (trend30[id] || 0), 0), wire: ids.reduce((a, id) => a + (adds[id] || 0) - (drops[id] || 0), 0) },
   };
@@ -240,8 +248,8 @@ if (hist.rebuilt !== REBUILD_V) {
 hist.fullSince ??= NOW;
 hist.snaps.push({ t: NOW, p: round(Object.fromEntries(teams.map(t => [t.rid, t.price]))), s: 'full' });
 
-// prune live snapshots: hourly for 10 days, then one per day (rebuilt daily points are kept as-is)
-const bucket = s => s.s !== 'full' ? 'e' + s.t : NOW - s.t < 10 * DAY ? 'h' + Math.floor(s.t / 3600e3) : 'd' + Math.floor(s.t / DAY);
+// prune live snapshots: every one for 2 days, hourly to 10 days, then one per day (rebuilt daily points are kept as-is)
+const bucket = s => s.s !== 'full' ? 'e' + s.t : NOW - s.t < 2 * DAY ? 't' + s.t : NOW - s.t < 10 * DAY ? 'h' + Math.floor(s.t / 3600e3) : 'd' + Math.floor(s.t / DAY);
 const keep = new Map(); for (const s of hist.snaps) keep.set(bucket(s), s);
 hist.snaps = [...keep.values()].sort((a, b) => a.t - b.t);
 
@@ -277,6 +285,33 @@ for (const tx of txWeeks.flat()) {
     : [Object.entries(gets).map(([rid, xs]) => `${sym(rid)} adds ${xs.join(', ')}`).join('; '), ...dropped].filter(Boolean).join('; ');
   add({ id: 'tx-' + tx.transaction_id, t: tx.status_updated || tx.created || NOW, kind: tx.type === 'trade' ? 'trade' : 'waiver', title, pids: [...Object.keys(tx.adds || {}), ...Object.keys(tx.drops || {})], rids: tx.roster_ids || [] });
 }
+// structured roster moves for the "Roster moves" section
+const movesFile = await readJSON('moves.json', { items: [] });
+const pl = id => ({ id, name: nameOf(id), pos: posOf(id) || '', nfl: P[id]?.team || 'FA' });
+const fresh = new Map(movesFile.items.map(m => [m.id, m]));
+// First run after this update: pull the whole season's transaction log (weeks 0-18). After that, only recent weeks.
+const txAll = movesFile.full ? [] : (await Promise.all(Array.from({ length: 19 }, (_, w) => get(`${S}/v1/league/${L}/transactions/${w}`).catch(() => [])))).flat();
+for (const tx of [...txWeeks.flat(), ...txAll]) {
+  if (!tx || tx.status !== 'complete' || !['trade', 'waiver', 'free_agent', 'commissioner'].includes(tx.type)) continue;
+  fresh.set(String(tx.transaction_id), { id: String(tx.transaction_id), t: tx.status_updated || tx.created || NOW, type: tx.type, rids: tx.roster_ids || [],
+    adds: Object.entries(tx.adds || {}).map(([id, rid]) => ({ ...pl(id), rid })), drops: Object.entries(tx.drops || {}).map(([id, rid]) => ({ ...pl(id), rid })),
+    picks: (tx.draft_picks || []).map(p => ({ season: p.season, round: p.round, from: p.previous_owner_id, to: p.owner_id, orig: p.roster_id })),
+    faab: tx.settings?.waiver_bid ?? null });
+}
+movesFile.items = [...fresh.values()].sort((a, b) => b.t - a.t).slice(0, 5000);
+movesFile.full = true;
+// draft history (startup draft and any later rookie drafts)
+const draftsAll = ((await get(`${S}/v1/league/${L}/drafts`).catch(() => [])) || []).filter(d => d.status === 'complete');
+const draftOut = [];
+for (const d of draftsAll) {
+  const picks = (await get(`${S}/v1/draft/${d.draft_id}/picks`).catch(() => [])) || [];
+  draftOut.push({ id: d.draft_id, season: d.season, type: d.type, start: d.start_time || null, rounds: d.settings?.rounds || Math.max(0, ...picks.map(p => p.round)),
+    picks: picks.map(p => ({ no: p.pick_no, rd: p.round, rid: teams.find(x => x.owner_id && x.owner_id === p.picked_by)?.rid ?? p.roster_id, id: p.player_id,
+      name: P[p.player_id] ? nameOf(p.player_id) : `${p.metadata?.first_name || ''} ${p.metadata?.last_name || ''}`.trim() || p.player_id, pos: p.metadata?.position || posOf(p.player_id) || '', nfl: p.metadata?.team || P[p.player_id]?.team || '' })).sort((a, b) => a.no - b.no) });
+}
+// small player list so the page can name players added between price updates
+const FPOS = new Set(['QB', 'RB', 'WR', 'TE', 'K', 'DEF']);
+const lite = {}; for (const [id, p] of Object.entries(P)) if (FPOS.has(p.position) && (p.team || ownerOf[id] != null)) lite[id] = [nameOf(id), p.position, p.team || 'FA', p.injury_status || 0];
 const day = new Date(NOW).toISOString().slice(0, 10);
 const hot = new Set([...(trendAdd || [])].sort((a, b) => b.count - a.count).slice(0, 15).map(x => x.player_id));
 for (const id of Object.keys(ownerOf)) if (hot.has(id) && (adds[id] || 0) >= cfg.TREND_ALERT)
@@ -310,11 +345,14 @@ const trendingTop = [...(trendAdd || [])].sort((a, b) => b.count - a.count).slic
 await writeJSON('latest.json', {
   articles, headlines, trendingTop,
   updated: NOW, stage, season, week: state.week, lastWeek,
-  league: { name: league.name, id: L, sf, rec, size: teams.length }, feeds,
+  league: { name: league.name, id: L, sf, rec, size: teams.length, slots }, feeds,
   weights: ADJUST[stage], targetWeights: TARGET, scale: SCALE, bench: BENCH,
   teams: teams.map(({ ids, owner_id, ...t }) => ({ ...t, raw: round(t.raw), price: +t.price.toFixed(2), target: +t.target.toFixed(2) })),
 });
 await writeJSON('history.json', hist);
 await writeJSON('news.json', newsFile);
+await writeJSON('moves.json', movesFile);
+if (draftOut.length) await writeJSON('draft.json', { drafts: draftOut.sort((a, b) => (a.start || 0) - (b.start || 0)) });
+if (Object.keys(lite).length) await writeJSON('players.json', lite);
 await writeJSON('state.json', st);
 console.log(`Priced ${teams.length} teams · ${events.length} new events · ${hist.snaps.length} snapshots`);
