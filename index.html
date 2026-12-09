@@ -49,7 +49,7 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 <div class="wrap">
   <header>
     <div><h1 id="lname">League Stock Exchange</h1><div class="meta" id="meta"></div>
-      <nav class="pages" aria-label="Pages"><a href="#" data-page="market">Market</a><a href="#log" data-page="log">League log</a></nav></div>
+      <nav class="pages" aria-label="Pages"><a href="#" data-page="market">Market</a><a href="#log" data-page="log">League log</a><a href="#post" data-page="post" hidden>Postseason</a></nav></div>
     <div class="meta" id="feeds"></div>
   </header>
 </div>
@@ -60,7 +60,18 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 @media(max-width:960px){.main{grid-template-columns:minmax(0,1fr)}}
 .back{border:0;background:none;padding:0;min-height:32px;color:var(--mute);font-size:14px}
 .pages{display:flex;gap:6px;margin-top:12px}.pages a{text-decoration:none;font-weight:600;font-size:15px;padding:6px 14px;border-radius:999px;color:var(--mute)}.pages a[aria-current=page]{background:var(--ink);color:var(--bg)}.pages a:hover:not([aria-current]){color:var(--ink)}
-#logpage{padding-bottom:60px}.logbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:26px 0 6px}.logbar .tabs{margin:0}
+#logpage,#postpage{padding-bottom:60px}
+h2.ph{font-size:20px;margin:30px 0 10px}
+.pcell{display:flex;align-items:center;gap:8px;justify-content:flex-end}.pbar{display:inline-block;width:70px;height:7px;border-radius:4px;background:var(--line);overflow:hidden}.pbar i{display:block;height:100%}
+@media(max-width:600px){.pbar{display:none}}
+.scn{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:5px 0;border-top:1px solid var(--line)}.scn:first-of-type{margin-top:8px}
+.bracket{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(190px,1fr);gap:18px;overflow-x:auto;padding-bottom:6px}
+.bcol{display:flex;flex-direction:column;justify-content:space-around;gap:14px}.bh{font-size:12.5px;font-weight:600;color:var(--mute)}
+.bg{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.bt{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:8px 10px;font:inherit;font-size:14px;text-align:left;color:inherit}.bt+.bt{border-top:1px solid var(--line)}
+button.bt:hover{background:var(--card)}.bt .sd{width:16px;color:var(--mute);font-size:12px;font-weight:600}.bt .bn{font-weight:600}.bt .bp{margin-left:auto;color:var(--mute);font-size:12.5px}
+.bt.tbd{color:var(--mute);font-size:13px}.bt.won .bn{color:var(--up)}.bt.lost{opacity:.5}
+.bcol>.bt{border:1px solid var(--line);border-radius:10px}.logbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:26px 0 6px}.logbar .tabs{margin:0}
 .logbar select,.logbar input{min-height:38px;border:1px solid var(--line);border-radius:999px;padding:0 14px;font:inherit;font-size:14px;background:var(--bg);color:var(--ink)}
 h4.day{font-size:13px;color:var(--mute);margin:22px 0 8px;font-weight:600}
 details.draft{border-top:1px solid var(--line);margin-top:30px;padding-top:16px}details.draft summary{cursor:pointer;list-style:none}details.draft summary::-webkit-details-marker{display:none}
@@ -145,6 +156,7 @@ aside h3{font-size:17px;margin-bottom:10px}
   <aside id="side"></aside>
 </main>
 <section id="logpage" class="wrap" hidden></section>
+<section id="postpage" class="wrap" hidden></section>
 
 <style>
 #tune{border-top:1px solid var(--line);padding-block:26px 50px}
@@ -463,6 +475,55 @@ function draftHTML(d) {
       d.picks.map(p => { const t = byR[p.rid]; const slot = `${p.rd || Math.ceil(p.no / per)}.${String(((p.no - 1) % per) + 1).padStart(2, '0')}`; return `<tr><td class="num">${slot}</td><td>${t ? `<button class="who tag2" data-go="${t.rid}">${av(t, 20)}<span>${esc(t.sym)}</span></button>` : '#' + esc(p.rid)}</td><td>${esc(p.name)}</td><td class="hs">${esc(p.pos)}</td><td class="hs">${esc(p.nfl)}</td></tr>`; }).join('')}</tbody></table></div></details>`;
 }
 
+// ── Postseason page (#post): playoff odds, clinch scenarios, projected bracket ──
+let POST = null;
+const postReady = () => POST && POST.teams && (POST.lastWeek >= 6 || POST.live);
+function stChip(r) {
+  const s = r.status === 'clinched' ? ['Clinched', 'Buy'] : r.status === 'eliminated' ? ['Eliminated', 'Sell'] : r.playoffs >= 99 ? ['Near lock', 'Buy'] : r.playoffs >= 60 ? ['In position', 'Buy'] : r.playoffs >= 15 ? ['Bubble', 'Hold'] : ['Long shot', 'Sell'];
+  return `<span class="chip ${s[1]}">${s[0]}</span>`;
+}
+const pctTxt = x => x == null ? '—' : x >= 99.95 ? '>99.9%' : x > 0 && x < 0.1 ? '<0.1%' : x.toFixed(1).replace('.0', '') + '%';
+const bar = (x, col) => `<span class="pbar"><i style="width:${Math.max(0, Math.min(100, x || 0))}%;background:${col}"></i></span>`;
+function renderPost() {
+  const P = POST, rows = [...P.teams].sort((a, b) => b.playoffs - a.playoffs || b.champ - a.champ);
+  const rec = t => `${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}`;
+  const head = P.live ? `Playoffs are underway. ${P.sims.toLocaleString('en-US')} simulations of the rest of the bracket.`
+    : `After week ${P.lastWeek} · ${P.remaining} regular-season week${P.remaining === 1 ? '' : 's'} left · top ${P.playoffTeams} make the playoffs${P.byes ? `, top ${P.byes} get a bye` : ''} · ${P.sims.toLocaleString('en-US')} simulated seasons`;
+  const table = `<div style="overflow-x:auto"><table class="stand"><thead><tr><th>Team</th><th>Record</th><th class="hs">Proj. wins</th><th>Playoffs</th>${P.byes ? '<th class="hs">Bye</th>' : ''}<th class="hs">#1 seed</th><th>Title</th><th class="hs">Status</th></tr></thead><tbody>${
+    rows.map(r => { const t = byR[r.rid]; if (!t) return ''; return `<tr data-r="${t.rid}" tabindex="0"><td><div class="who">${av(t, 26)}<div><span class="tk" style="font-size:14px">${esc(t.name)}</span><span class="nm">${esc(t.sym)}</span></div></div></td><td class="num">${rec(t)}</td><td class="num hs">${fmt(r.projWins, 1)}</td><td class="num"><div class="pcell">${bar(r.playoffs, 'var(--up)')}<b>${pctTxt(r.playoffs)}</b></div></td>${P.byes ? `<td class="num hs">${pctTxt(r.bye)}</td>` : ''}<td class="num hs">${pctTxt(r.top)}</td><td class="num"><b>${pctTxt(r.champ)}</b></td><td class="hs">${stChip(r)}</td></tr>`; }).join('')}</tbody></table></div>`;
+  const scen = P.live ? '' : `<h2 class="ph">Clinching scenarios</h2><p class="mute" style="margin:0 0 12px;font-size:14px">Playoff chances for each possible finish, from the simulations. "Clinched" and "Eliminated" are certain: no remaining result can change them.</p>
+    <div class="moves">${rows.map(r => { const t = byR[r.rid]; if (!t) return ''; const o = r.opp != null ? byR[r.opp] : null, R = P.remaining;
+      const lines = r.status ? `<p style="margin:6px 0 0;font-size:14px">${r.status === 'clinched' ? 'Locked into the playoffs.' + (P.byes ? ` Bye chance ${pctTxt(r.bye)}.` : '') : 'Cannot reach the playoffs.'}</p>`
+        : `${r.thisWeek && o ? `<div class="scn"><span>Beat <button class="tag" data-go="${o.rid}">${esc(o.sym)}</button> this week</span><b class="up">${pctTxt(r.thisWeek.win)}</b></div><div class="scn"><span>Lose to <button class="tag" data-go="${o.rid}">${esc(o.sym)}</button> this week</span><b class="${r.thisWeek.loss > 0 ? '' : 'dn'}">${pctTxt(r.thisWeek.loss)}</b></div>` : ''}
+          ${[...r.byWins].reverse().filter(b => b.chance != null && b.likely >= 0.1).map(b => `<div class="scn"><span>${b.wins === R ? `Win out (${R}–0)` : b.wins === 0 ? `Lose out (0–${R})` : `Go ${b.wins}–${R - b.wins}`} <span class="mute">· ${pctTxt(b.likely)} likely</span></span><b class="${b.chance >= 50 ? 'up' : b.chance > 0 ? '' : 'dn'}">${pctTxt(b.chance)}</b></div>`).join('')}`;
+      return `<div class="move"><div class="mvh"><button class="who tag2" data-go="${t.rid}" style="margin:0">${av(t, 22)}<span>${esc(t.name)}</span></button>${stChip(r)}</div><div class="mute" style="font-size:12.5px">${rec(t)} · playoffs ${pctTxt(r.playoffs)}</div>${lines}</div>`; }).join('')}</div>`;
+  $('#postpage').innerHTML = `<div class="mhead" style="margin-top:22px"><h2 style="font-size:28px">Postseason</h2><span class="badge">Updated ${esc(ago(P.updated))}</span></div>
+    <p class="mute" style="margin:0 0 18px">${esc(head)}</p>
+    <h2 class="ph">Playoff odds</h2>${table}
+    <h2 class="ph">${P.live ? 'Playoff bracket' : 'Projected playoff bracket'}</h2>${bracketHTML()}
+    ${scen}
+    <p class="mute" style="font-size:12.5px;margin-top:26px">How this works: each team's weekly score is simulated from its scores this season (pulled toward the league average early on, and toward Sleeper's projection for this week's lineup). Seeds follow record, then points for${P.divisions ? '; division winners are seeded first' : ''}. Your league's exact tiebreakers may differ slightly.</p>`;
+}
+function bracketHTML() {
+  const P = POST, R = Object.fromEntries(P.teams.map(r => [String(r.rid), r]));
+  const slot = (x, note) => { if (!x) return `<div class="bt tbd">${esc(note || 'TBD')}</div>`; const t = byR[x.rid]; return `<button class="bt" data-go="${x.rid}">${x.seed ? `<span class="sd">${x.seed}</span>` : ''}${t ? av(t, 22) : ''}<span class="bn">${esc(t?.sym || '#' + x.rid)}</span><span class="bp">${x.p != null ? pctTxt(x.p) : ''}</span></button>`; };
+  if (P.live && P.bracket) {
+    const rounds = [...new Set(P.bracket.map(m => m.r))].sort((a, b) => a - b);
+    const nm = (r, i) => i === rounds.length - 1 ? 'Final' : i === rounds.length - 2 ? 'Semifinals' : 'Round ' + r;
+    return `<div class="bracket">${rounds.map((r, i) => `<div class="bcol"><div class="bh">${nm(r, i)}</div>${P.bracket.filter(m => m.r === r && (m.p == null || m.p === 1)).map(m => `<div class="bg">${[['t1', 't1_from'], ['t2', 't2_from']].map(([k, f]) => m[k] != null ? slot({ rid: m[k], p: m.w == null ? null : null }).replace('class="bt"', `class="bt ${m.w != null ? (m.w === m[k] ? 'won' : 'lost') : ''}"`) : slot(null, m[f]?.w ? 'Winner of game ' + m[f].w : m[f]?.l ? 'Loser of game ' + m[f].l : 'TBD')).join('')}</div>`).join('')}</div>`).join('')}
+      <div class="bcol"><div class="bh">Title odds</div>${[...P.teams].filter(r => r.champ > 0).sort((a, b) => b.champ - a.champ).map(r => slot({ rid: r.rid, p: r.champ })).join('')}</div></div>`;
+  }
+  const g1 = P.round1 || [];
+  const r1 = g1.map((g, k) => `<div class="bg">${g.a && g.b ? slot({ ...g.a, p: g.pA }) + slot({ ...g.b, p: 100 - g.pA }) : slot({ ...(g.a || g.b) }, '') + '<div class="bt tbd">Bye</div>'}</div>`);
+  const fav = g => !g ? null : !g.a || !g.b ? (g.a || g.b) : g.pA >= 50 ? g.a : g.b;
+  const label = g => !g ? 'TBD' : !g.a || !g.b ? null : `Winner ${g.a.seed}/${g.b.seed}`;
+  const semis = []; for (let k = 0; k < g1.length; k += 2) semis.push([g1[k], g1[k + 1]]);
+  const r2 = semis.map(([x, y]) => `<div class="bg">${[x, y].map(g => { const f = fav(g); return label(g) ? `<div class="bt tbd">${esc(label(g))}<span class="bp">likely ${esc(byR[f.rid]?.sym || '')}</span></div>` : slot({ ...f }); }).join('')}</div>`);
+  const champs = [...P.teams].filter(r => r.champ > 0).sort((a, b) => b.champ - a.champ).slice(0, 6);
+  return `<div class="bracket"><div class="bcol"><div class="bh">${g1.length > 2 ? 'Quarterfinals' : 'Semifinals'}</div>${r1.join('')}</div>${g1.length > 2 ? `<div class="bcol"><div class="bh">Semifinals</div>${r2.join('')}</div>` : ''}<div class="bcol"><div class="bh">Championship odds</div>${champs.map(r => slot({ rid: r.rid, p: r.champ, seed: (P.seeds || []).find(s => String(s.rid) === String(r.rid))?.seed })).join('')}</div></div>
+    <p class="mute" style="font-size:12.5px;margin:8px 0 0">Seeds are each team's most likely finish. Percentages in the first round are each team's chance to win that game; on the right, the chance to win it all.</p>`;
+}
+
 function rosterHTML(t) {
   const base = Object.fromEntries((t.roster || t.top || []).map(p => [p.id, p])), lr = LIVE?.rosters?.[String(t.rid)], slots = L.league.slots || [];
   let R = t.roster || t.top || [], fresh = new Set();
@@ -554,17 +615,18 @@ function render() {
   chart();
 }
 function route() {
-  const isLog = location.hash === '#log';
-  document.querySelectorAll('.pages a').forEach(a => { if ((a.dataset.page === 'log') === isLog) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  $('main').hidden = isLog; $('.ranges').hidden = isLog; $('#logpage').hidden = !isLog;
-  if (isLog) { view = null; renderLog(); scrollTo({ top: 0 }); return; }
+  const page = location.hash === '#log' ? 'log' : location.hash === '#post' && postReady() ? 'post' : 'market', isLog = page !== 'market';
+  document.querySelectorAll('.pages a').forEach(a => { if (a.dataset.page === page) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $('main').hidden = isLog; $('.ranges').hidden = isLog; $('#logpage').hidden = page !== 'log'; $('#postpage').hidden = page !== 'post';
+  if (page === 'log') { view = null; renderLog(); scrollTo({ top: 0 }); return; }
+  if (page === 'post') { view = null; renderPost(); scrollTo({ top: 0 }); return; }
   const m = /^#team-(\d+)$/.exec(location.hash); view = m && byR[m[1]] ? m[1] : null; hover = null; render(); if (view != null) scrollTo({ top: 0, behavior: 'smooth' });
 }
 const go = rid => { location.hash = rid === '' || rid == null ? '' : 'team-' + rid; };
 
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-r]'); if (r && r.closest('#ranges')) { range = r.dataset.r; store.set('lx:range', range); render(); return; }
-  const row = e.target.closest('#board tr[data-r], #stand tr[data-r]'); if (row) { go(row.dataset.r); return; }
+  const row = e.target.closest('#board tr[data-r], #stand tr[data-r], #postpage tr[data-r]'); if (row) { go(row.dataset.r); return; }
   const lty = e.target.closest('[data-lty]'); if (lty) { logType = lty.dataset.lty; document.querySelectorAll('[data-lty]').forEach(b => b.setAttribute('aria-selected', b === lty)); logTimeline(); return; }
   const lt = e.target.closest('[data-lt]'); if (lt) { logTeam = lt.dataset.lt; $('#logteam').value = logTeam; logTimeline(); $('#logtl').scrollIntoView({ behavior: 'smooth' }); return; }
   const mf = e.target.closest('[data-mf]'); if (mf) { mvFilter = mf.dataset.mf; moves(); return; }
@@ -580,6 +642,8 @@ document.addEventListener('input', e => { if (e.target.id === 'logq') { logQ = e
 const ro = new ResizeObserver(() => chart()); ro.observe($('#chart'));
 $('#chart').addEventListener('pointermove', onMove); $('#chart').addEventListener('pointerleave', onLeave);
 $('#chart').addEventListener('click', () => { if (view == null && hover != null) go(hover); });
+POST = await getJSON('data/postseason.json').catch(() => null);
+if (postReady()) $('.pages a[data-page=post]').hidden = false;
 header(); tunePanel(); route();
 pullLive(); setInterval(pullLive, 5 * 60e3);
 // tell viewers when the hourly job has published new prices
