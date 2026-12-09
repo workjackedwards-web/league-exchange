@@ -62,6 +62,8 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 .pages{display:flex;gap:6px;margin-top:12px}.pages a{text-decoration:none;font-weight:600;font-size:15px;padding:6px 14px;border-radius:999px;color:var(--mute)}.pages a[aria-current=page]{background:var(--ink);color:var(--bg)}.pages a:hover:not([aria-current]){color:var(--ink)}
 #logpage,#postpage{padding-bottom:60px}
 h2.ph{font-size:20px;margin:30px 0 10px}
+.divs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}.divcard{border:1px solid var(--line);border-radius:12px;padding:16px}.divcard h3{font-size:17px;margin-bottom:6px}
+.divcard .fp{display:block;font-size:11.5px;color:var(--mute);font-weight:400}.divpath{border-top:1px solid var(--line);margin-top:12px}
 .move.wide{grid-column:span 2}@media(max-width:700px){.move.wide{grid-column:auto}}
 .paths ol{margin:0;padding:0;list-style:none}.paths li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:6px;align-items:start;font-size:13.5px;padding:7px 0;border-top:1px solid var(--line)}.paths .pn{color:var(--mute)}
 .paths .pp{font-weight:600;white-space:nowrap}.pfreq{display:block;margin-top:3px;color:var(--ink);font-size:13px}.pfreq>div{padding-left:6px}
@@ -489,12 +491,12 @@ function stChip(r) {
 const pctTxt = x => x == null ? '—' : x >= 99.95 ? '>99.9%' : x > 0 && x < 0.1 ? '<0.1%' : x.toFixed(1).replace('.0', '') + '%';
 const bar = (x, col) => `<span class="pbar"><i style="width:${Math.max(0, Math.min(100, x || 0))}%;background:${col}"></i></span>`;
 const american = p => p == null || p <= 0 ? 'OFF' : p >= 99.95 ? 'LOCK' : p >= 50 ? '−' + Math.round(p / (100 - p) * 100 / 5) * 5 : '+' + Math.round((100 - p) / p * 100 / 5) * 5;
-function pathsHTML(r) {
+function pathsHTML(r, paths = r.paths, unrealistic = r.unrealistic, title = 'Every realistic way in') {
   const P = POST, me = String(r.rid), wk = w => P.remaining > 1 ? ` <span class="mute">(wk ${P.lastWeek + 1 + w})</span>` : '';
-  if (!r.paths) return '';
-  if (!r.paths.length) return `<p class="scn" style="display:block">No realistic path left: every way in needs a points-for swing too big to happen.</p>`;
+  if (!paths) return '';
+  if (!paths.length) return `<p class="scn" style="display:block">No realistic path left: every way in needs a points-for swing too big to happen.</p>`;
   const sym = rid => esc(byR[rid]?.sym || '#' + rid);
-  const items = r.paths.map((x, k) => {
+  const items = paths.map((x, k) => {
     const mine = x.games.filter(g => g.me).map(g => String(g.winner) === me ? `<b class="up">Beat ${sym(g.loser)}</b>${wk(g.w)}` : `<b class="dn">Lose to ${sym(g.winner)}</b>${wk(g.w)}`);
     const others = x.games.filter(g => !g.me).map(g => `${sym(g.winner)} beats ${sym(g.loser)}${wk(g.w)}`);
     let pf = '';
@@ -508,7 +510,24 @@ function pathsHTML(r) {
     const conds = [...(mine.length ? mine : ['<span class="mute">Win or lose</span>']), ...others];
     return `<li><span class="pn">${k + 1}.</span><div>${conds.length ? conds.join(' + ') : 'Any results'}${pf}</div><span class="pp">${pctTxt(x.pAll)}</span></li>`;
   });
-  return `<div class="paths"><div class="bh" style="margin:10px 0 4px">Every realistic way in <span style="font-weight:400">· chance of each path</span></div><ol>${items.join('')}</ol>${r.unrealistic ? `<div class="mute" style="font-size:12px">${r.unrealistic} other combination${r.unrealistic === 1 ? '' : 's'} would need a points swing too big to count.</div>` : ''}</div>`;
+  return `<div class="paths"><div class="bh" style="margin:10px 0 4px">${esc(title)} <span style="font-weight:400">· chance of each path</span></div><ol>${items.join('')}</ol>${unrealistic ? `<div class="mute" style="font-size:12px">${unrealistic} other combination${unrealistic === 1 ? '' : 's'} would need a points swing too big to count.</div>` : ''}</div>`;
+}
+function divisionHTML() {
+  const P = POST; if (!P.divisions) return '';
+  const divs = [...new Set(P.teams.map(r => r.division).filter(d => d != null))].sort((a, b) => a - b);
+  if (!divs.length) return '';
+  const rec = t => `${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}`;
+  const chip = r => r.divStatus === 'clinched' ? '<span class="chip Buy">Clinched</span>' : r.divStatus === 'eliminated' ? '<span class="chip Sell">Out</span>' : r.divPaths && !r.divPaths.length ? '<span class="chip Sell">Needs a miracle</span>' : r.divWin >= 50 ? '<span class="chip Buy">Leading</span>' : '<span class="chip Hold">Alive</span>';
+  return `<div class="divs">${divs.map(d => {
+    const rows = P.teams.filter(r => r.division === d).sort((a, b) => (b.divWin ?? 0) - (a.divWin ?? 0) || byR[b.rid].wins - byR[a.rid].wins);
+    const lead = byR[rows[0].rid], gb = t => ((lead.wins - t.wins) + (t.losses - lead.losses)) / 2;
+    const contenders = rows.filter(r => !r.divStatus && r.divPaths);
+    return `<section class="divcard"><h3>${esc(P.divNames?.[d] || 'Division ' + d)}</h3>
+      <div style="overflow-x:auto"><table class="stand"><thead><tr><th>Team</th><th>Record</th><th>GB</th><th class="hs">PF</th><th>Win division</th><th class="hs"></th></tr></thead><tbody>${rows.map(r => { const t = byR[r.rid]; if (!t) return ''; const g = gb(t); return `<tr data-r="${t.rid}" tabindex="0"><td><div class="who">${av(t, 24)}<span>${esc(t.name)}</span></div></td><td class="num">${rec(t)}</td><td class="num mute">${g > 0 ? g.toFixed(1).replace('.0', '') : '—'}</td><td class="num hs">${fmt(t.pf, 2)}</td><td class="num"><b>${pctTxt(r.divWin)}</b><span class="fp">${american(r.divWin)}</span></td><td class="hs">${chip(r)}</td></tr>`; }).join('')}</tbody></table></div>
+      ${contenders.length ? contenders.map(r => `<div class="divpath"><div class="who" style="margin-top:14px">${av(byR[r.rid], 22)}<b>${esc(byR[r.rid].name)}</b><span class="mute" style="font-size:13px">· ${pctTxt(r.divWin)} to win the division</span></div>${pathsHTML(r, r.divPaths, r.divUnrealistic, 'Every realistic way to win the division')}</div>`).join('')
+        : rows.some(r => r.divStatus === 'clinched') ? `<p class="mute" style="font-size:13.5px;margin:10px 0 0">${esc(byR[rows.find(r => r.divStatus === 'clinched').rid].name)} has clinched the division.</p>` : P.divExact ? '' : '<p class="mute" style="font-size:13px;margin:10px 0 0">Exact title paths appear with 2 or fewer regular-season weeks left.</p>'}
+    </section>`; }).join('')}</div>
+    <p class="mute" style="font-size:12.5px;margin:8px 0 0">Division winners make the playoffs and take the top seeds${POST.byes ? ' (and the byes)' : ''}. Ties go to points for, then higher points against, as on Sleeper.</p>`;
 }
 function futuresHTML() {
   const P = POST, rows = [...P.teams].sort((a, b) => b.champ - a.champ || b.final - a.final), divs = P.divisions && rows.some(r => r.divWin != null);
@@ -524,7 +543,8 @@ function renderPost() {
     : `After week ${P.lastWeek} · ${P.remaining} regular-season week${P.remaining === 1 ? '' : 's'} left · top ${P.playoffTeams} make the playoffs${P.byes ? `, top ${P.byes} get a bye` : ''} · ${P.sims.toLocaleString('en-US')} simulated seasons`;
   const table = `<div style="overflow-x:auto"><table class="stand"><thead><tr><th>Team</th><th>Record</th><th class="hs">Proj. wins</th><th>Playoffs</th>${P.byes ? '<th class="hs">Bye</th>' : ''}<th class="hs">#1 seed</th><th>Title</th><th class="hs">Status</th></tr></thead><tbody>${
     rows.map(r => { const t = byR[r.rid]; if (!t) return ''; return `<tr data-r="${t.rid}" tabindex="0"><td><div class="who">${av(t, 26)}<div><span class="tk" style="font-size:14px">${esc(t.name)}</span><span class="nm">${esc(t.sym)}</span></div></div></td><td class="num">${rec(t)}</td><td class="num hs">${fmt(r.projWins, 1)}</td><td class="num"><div class="pcell">${bar(r.playoffs, 'var(--up)')}<b>${pctTxt(r.playoffs)}</b></div></td>${P.byes ? `<td class="num hs">${pctTxt(r.bye)}</td>` : ''}<td class="num hs">${pctTxt(r.top)}</td><td class="num"><b>${pctTxt(r.champ)}</b></td><td class="hs">${stChip(r)}</td></tr>`; }).join('')}</tbody></table></div>`;
-  const scen = P.live ? '' : `<h2 class="ph">Clinching scenarios</h2><p class="mute" style="margin:0 0 12px;font-size:14px">Playoff chances for each possible finish, from the simulations. ${P.exact ? 'Below that, every realistic combination of results that gets a team in, including exactly how many points it needs where the points-for tiebreaker decides it. ' : ''}"Clinched" and "Eliminated" are certain: no remaining result can change them.</p>
+  const settled = P.teams.every(r => r.status);
+  const scen = P.live ? '' : settled ? `<h2 class="ph">Clinching scenarios</h2><p style="font-size:14.5px">All ${P.playoffTeams} playoff spots are decided.${P.divisions ? ' What is still open is the division titles, and the top seeds and byes that come with them: see <b>Division race</b> above.' : ' What is left is seeding.'}</p>` : `<h2 class="ph">Clinching scenarios</h2><p class="mute" style="margin:0 0 12px;font-size:14px">Playoff chances for each possible finish, from the simulations. ${P.exact ? 'Below that, every realistic combination of results that gets a team in, including exactly how many points it needs where the points-for tiebreaker decides it. ' : ''}"Clinched" and "Eliminated" are certain: no remaining result can change them.</p>
     <div class="moves">${rows.map(r => { const t = byR[r.rid]; if (!t) return ''; const o = r.opp != null ? byR[r.opp] : null, R = P.remaining;
       const lines = r.status ? `<p style="margin:6px 0 0;font-size:14px">${r.status === 'clinched' ? 'Locked into the playoffs.' + (P.byes ? ` Bye chance ${pctTxt(r.bye)}.` : '') : 'Cannot reach the playoffs.'}</p>`
         : `${r.thisWeek && o ? `<div class="scn"><span>Beat <button class="tag" data-go="${o.rid}">${esc(o.sym)}</button> this week</span><b class="up">${pctTxt(r.thisWeek.win)}</b></div><div class="scn"><span>Lose to <button class="tag" data-go="${o.rid}">${esc(o.sym)}</button> this week</span><b class="${r.thisWeek.loss > 0 ? '' : 'dn'}">${pctTxt(r.thisWeek.loss)}</b></div>` : ''}
@@ -534,6 +554,7 @@ function renderPost() {
   $('#postpage').innerHTML = `<div class="mhead" style="margin-top:22px"><h2 style="font-size:28px">Postseason</h2><span class="badge">Updated ${esc(ago(P.updated))}</span></div>
     <p class="mute" style="margin:0 0 18px">${esc(head)}</p>
     <h2 class="ph">Playoff odds</h2>${table}
+    ${P.divisions ? `<h2 class="ph">Division race</h2>${divisionHTML()}` : ''}
     <h2 class="ph">Futures</h2>${futuresHTML()}
     <h2 class="ph">${P.live ? 'Playoff bracket' : 'Projected playoff bracket'}</h2>${bracketHTML()}
     ${scen}
