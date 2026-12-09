@@ -79,12 +79,14 @@ export function simulate(teams, played, future, opts) {
   // exact paths (no divisions, at most 2 weeks left): every combination of remaining results, with points-for margins
   const exact = !live && hasSched && remaining >= 1 && remaining <= 2 ? exactPaths(teams, sched, P, winP, mu, sd) : null;
   if (exact) exact.forEach((e, i) => { if (e.status) status[i] = e.status; else if (status[i] && !e.status) status[i] = null; });
+  const divRace = !live && divs && hasSched && remaining >= 1 && remaining <= 2 ? exactDivision(teams, sched, winP, mu, sd) : null;
   const pct = x => Math.round(x / N_SIMS * 1000) / 10;
   const res = teams.map((t, i) => ({
     rid: t.rid, mu: +mu[i].toFixed(1), sd: +sd[i].toFixed(1), division: t.division ?? null, divWin: divs ? pct(out[i].div) : null, playoffs: pct(out[i].po), bye: pct(out[i].bye), top: pct(out[i].top), final: pct(out[i].final), champ: pct(out[i].champ),
     projWins: +(curW[i] + out[i].wins / N_SIMS).toFixed(1), avgRank: seedCount[i] / N_SIMS, seeds: out[i].seeds.map(pct), status: status[i],
     byWins: out[i].byW.map(([c, p], k) => ({ wins: k, chance: c ? Math.round(p / c * 1000) / 10 : null, likely: pct(c) })),
     thisWeek: out[i].wk1[1][0] ? { win: Math.round(out[i].wk1[1][1] / out[i].wk1[1][0] * 1000) / 10, loss: out[i].wk1[0][0] ? Math.round(out[i].wk1[0][1] / out[i].wk1[0][0] * 1000) / 10 : null } : null,
+    divStatus: divRace ? divRace[i].status : null, divPaths: divRace ? divRace[i].paths : null, divUnrealistic: divRace ? divRace[i].unrealistic || 0 : 0,
     paths: exact ? exact[i].paths : null, unrealistic: exact ? exact[i].unrealistic || 0 : 0,
     opp: hasSched && sched[0] ? (() => { const p = sched[0].find(x => x.includes(i)); return p ? R[p[0] === i ? p[1] : p[0]] : null; })() : null,
   }));
@@ -100,7 +102,7 @@ export function simulate(teams, played, future, opts) {
       games.push({ round: 1, a: a || null, b: b || null, pA: a && b ? Math.round(winP(idx[a.rid], idx[b.rid]) * 1000) / 10 : null });
     }
   }
-  return { sims: N_SIMS, exact: !!exact, remaining, playoffTeams: P, byes, divisions: divs, hasSchedule: hasSched, live, teams: res, seeds: fieldR, round1: games,
+  return { sims: N_SIMS, exact: !!exact, divExact: !!divRace, remaining, playoffTeams: P, byes, divisions: divs, hasSchedule: hasSched, live, teams: res, seeds: fieldR, round1: games,
     bracket: live ? opts.bracket : null, winP: Object.fromEntries(R.map((a, i) => [a, Object.fromEntries(R.map((b, j) => [b, i === j ? null : Math.round(winP(i, j) * 1000) / 10]))])) };
 
   function shuffledPairs(k) { const a = [...Array(k).keys()]; for (let i = k - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } const p = []; for (let i = 0; i + 1 < k; i += 2) p.push([a[i], a[i + 1]]); return p; }
@@ -197,6 +199,58 @@ function exactPaths(teams, sched, P, winP, mu, sd) {
       pf: r.cls.sets ? { sets: r.cls.sets, of: r.cls.reqs } : null,
     }));
     return { status: null, paths, more: rows.length > 8, unrealistic };
+  });
+}
+
+// Division title paths: to win the division a team must finish ahead of every division rival
+// (record first, then points for). Rivals tied on wins become points-for requirements.
+function exactDivision(teams, sched, winP, mu, sd) {
+  const n = teams.length, R = sched.length, W0 = teams.map(t => t.wins + 0.5 * (t.ties || 0)), PF0 = teams.map(t => t.pf);
+  const games = sched.flatMap((wk, w) => wk.map(([a, b]) => ({ w, a, b })));
+  const pBeat = (i, j, margin) => phi(((mu[i] - mu[j]) * R - margin) / Math.sqrt(R * (sd[i] ** 2 + sd[j] ** 2)));
+  return teams.map((t, i) => {
+    if (t.division == null) return { status: null, paths: null };
+    const rivals = [...Array(n).keys()].filter(j => j !== i && teams[j].division === t.division);
+    if (rivals.some(j => W0[j] > W0[i] + R)) return { status: 'eliminated', paths: null };
+    const live = rivals.filter(j => W0[j] + R >= W0[i]);
+    if (!live.length) return { status: 'clinched', paths: null };
+    const G = games.filter(g => [i, ...live].includes(g.a) || [i, ...live].includes(g.b));
+    if (G.length > 16) return { status: null, paths: null };
+    const outcomes = []; let allIn = true, allOut = true;
+    for (let mask = 0; mask < (1 << G.length); mask++) {
+      const W = [...W0], winner = G.map((g, k) => (mask >> k) & 1 ? g.a : g.b); winner.forEach(x => W[x]++);
+      let cls;
+      if (live.some(j => W[j] > W[i])) cls = { out: true };
+      else {
+        const tied = live.filter(j => W[j] === W[i]), reqs = []; let dead = false;
+        for (const j of tied) {
+          const margin = +(PF0[j] - PF0[i]).toFixed(2), direct = R === 1 ? G.findIndex(g => (g.a === i && g.b === j) || (g.a === j && g.b === i)) : -1;
+          if (direct >= 0) { const iWon = winner[direct] === i; if (iWon && margin < 0) continue; if (!iWon && margin >= 0) { dead = true; break; } }
+          const p = pBeat(i, j, margin);
+          if (p >= 0.995) continue; if (p < 0.005) { dead = true; break; }
+          reqs.push({ rid: teams[j].rid, margin, p: Math.round(p * 1000) / 10 });
+        }
+        if (dead) cls = { out: true, unreal: tied.length > 0 };
+        else if (!reqs.length) cls = { in: true };
+        else { const pfP = reqs.reduce((a, r) => a * r.p / 100, 1); cls = pfP < 0.0005 ? { out: true, unreal: true } : { sets: [reqs.map(r => r.rid)], reqs, pfP }; }
+      }
+      if (!cls.in) allIn = false; if (!cls.out || cls.unreal) allOut = false;
+      let p = 1; G.forEach((g, k) => { const wp = winP(g.a, g.b); p *= winner[k] === g.a ? wp : 1 - wp; });
+      outcomes.push({ res: winner, cls, p });
+    }
+    if (allIn) return { status: 'clinched', paths: null };
+    if (allOut) return { status: 'eliminated', paths: null };
+    const key = c => c.in ? 'in' : JSON.stringify(c.reqs.map(r => [r.rid, r.margin]));
+    let rows = outcomes.filter(o => !o.cls.out).map(o => ({ res: o.res.slice(), cls: o.cls, k: key(o.cls), p: o.p, pf: o.cls.pfP ?? 1 }));
+    const unrealistic = outcomes.filter(o => o.cls.unreal).length;
+    if (!rows.length) return { status: null, paths: [], unrealistic };
+    rows = simplify(rows, G.length);
+    const paths = rows.sort((a, b) => b.p * b.pf - a.p * a.pf).slice(0, 8).map(r => ({
+      p: Math.round(r.p * 1000) / 10, pAll: Math.round(r.p * r.pf * 1000) / 10,
+      games: G.map((g, k) => r.res[k] == null ? null : { w: g.w, winner: teams[r.res[k]].rid, loser: teams[r.res[k] === g.a ? g.b : g.a].rid, me: g.a === i || g.b === i }).filter(Boolean),
+      pf: r.cls.sets ? { sets: r.cls.sets, of: r.cls.reqs } : null,
+    }));
+    return { status: null, paths, unrealistic };
   });
 }
 

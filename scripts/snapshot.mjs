@@ -352,7 +352,8 @@ if (stage === 'in' && lastWeek >= 1) {
   try {
     post = simulate(teams.map(t => ({ rid: t.rid, wins: t.wins, losses: t.losses, ties: t.ties, pf: t.pf, division: t.division, projNow: t.projSet ?? t.projBest })),
       matchups, future, { playoffTeams: league.settings?.playoff_teams || 6, divisions: league.settings?.divisions || 0, bracket: Array.isArray(bracket) && bracket.length ? bracket : null });
-    post = { updated: NOW, lastWeek, playoffStart, regEnd, ...post };
+    const divNames = {}; for (let d = 1; d <= (league.settings?.divisions || 0); d++) divNames[d] = league.metadata?.[`division_${d}`] || `Division ${d}`;
+    post = { updated: NOW, lastWeek, playoffStart, regEnd, divNames, ...post };
     feeds.postseason = true;
   } catch (e) { console.warn('postseason', e.message); feeds.postseason = false; }
 }
