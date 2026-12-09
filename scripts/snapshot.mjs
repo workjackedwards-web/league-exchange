@@ -3,6 +3,7 @@
 import fs from 'node:fs/promises';
 import cfg from '../config.js';
 import * as M from '../model.js';
+import { simulate } from './postseason.mjs';
 const SCALE = cfg.SCALE ?? M.DEFAULTS.SCALE, BENCH = cfg.BENCH_WEIGHT ?? M.DEFAULTS.BENCH_WEIGHT;
 const ADJUST = cfg.ADJUST ?? M.DEFAULTS.ADJUST, TARGET = cfg.TARGET ?? M.DEFAULTS.TARGET;
 
@@ -147,7 +148,7 @@ const teams = rosters.map(r => {
   return {
     rid: r.roster_id, owner_id: r.owner_id, name, owner: u.display_name || '', lineup: useReal ? 'sleeper' : 'best', projBest: projBest == null ? null : +projBest.toFixed(1), projSet: projSet == null ? null : +projSet.toFixed(1), core: [...lu.ids],
     avatar: (u.metadata?.avatar && /^https:/.test(u.metadata.avatar)) ? u.metadata.avatar : u.avatar ? `https://sleepercdn.com/avatars/thumbs/${u.avatar}` : null,
-    pa: (s.fpts_against || 0) + (s.fpts_against_decimal || 0) / 100, streak: r.metadata?.streak || null, sym: symOf[r.roster_id] || symbol(name), ids,
+    pa: (s.fpts_against || 0) + (s.fpts_against_decimal || 0) / 100, streak: r.metadata?.streak || null, division: s.division ?? null, sym: symOf[r.roster_id] || symbol(name), ids,
     raw: { value, prod: games ? pf / games : null, allplay: null, proj: projSet ?? projBest, picks: picks.reduce((a, p) => a + pv(p.y, p.rd), 0), youth: age },
     wins: s.wins || 0, losses: s.losses || 0, ties: s.ties || 0, pf, games, picks, top, roster,
     crowd: { fc: ids.reduce((a, id) => a + (trend30[id] || 0), 0), wire: ids.reduce((a, id) => a + (adds[id] || 0) - (drops[id] || 0), 0) },
@@ -341,6 +342,21 @@ const headlines = [...(news?.articles || []).map(a => ({ title: a.headline, url:
   .filter(a => a.title).sort((a, b) => b.t - a.t).filter((a, i, arr) => arr.findIndex(x => x.title === a.title) === i).slice(0, 8);
 const trendingTop = [...(trendAdd || [])].sort((a, b) => b.count - a.count).slice(0, 5).map(x => ({ id: x.player_id, name: nameOf(x.player_id), pos: posOf(x.player_id) || '', nfl: P[x.player_id]?.team || 'FA', count: x.count, rid: ownerOf[x.player_id] ?? null }));
 
+// ── postseason: playoff odds, clinch status, projected bracket (in season only) ──
+let post = null;
+if (stage === 'in' && lastWeek >= 1) {
+  const playoffStart = league.settings?.playoff_week_start || 15, regEnd = playoffStart - 1;
+  const futureWeeks = []; for (let w = lastWeek + 1; w <= regEnd; w++) futureWeeks.push(w);
+  const future = await Promise.all(futureWeeks.map(w => get(`${S}/v1/league/${L}/matchups/${w}`).catch(() => []).then(r => r || [])));
+  const bracket = lastWeek >= regEnd ? await get(`${S}/v1/league/${L}/winners_bracket`).catch(() => null) : null;
+  try {
+    post = simulate(teams.map(t => ({ rid: t.rid, wins: t.wins, losses: t.losses, ties: t.ties, pf: t.pf, division: t.division, projNow: t.projSet ?? t.projBest })),
+      matchups, future, { playoffTeams: league.settings?.playoff_teams || 6, divisions: league.settings?.divisions || 0, bracket: Array.isArray(bracket) && bracket.length ? bracket : null });
+    post = { updated: NOW, lastWeek, playoffStart, regEnd, ...post };
+    feeds.postseason = true;
+  } catch (e) { console.warn('postseason', e.message); feeds.postseason = false; }
+}
+
 // ── write ──
 await writeJSON('latest.json', {
   articles, headlines, trendingTop,
@@ -352,6 +368,7 @@ await writeJSON('latest.json', {
 await writeJSON('history.json', hist);
 await writeJSON('news.json', newsFile);
 await writeJSON('moves.json', movesFile);
+if (post) await writeJSON('postseason.json', post);
 if (draftOut.length) await writeJSON('draft.json', { drafts: draftOut.sort((a, b) => (a.start || 0) - (b.start || 0)) });
 if (Object.keys(lite).length) await writeJSON('players.json', lite);
 await writeJSON('state.json', st);
