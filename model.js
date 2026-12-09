@@ -37,20 +37,24 @@ export function bestLineup(ids, slots, val, posOf) {
   return { ids: used, total };
 }
 
-export function zs(arr) {
+// floor = smallest spread treated as meaningful, so near-identical teams don't get blown apart.
+export function zs(arr, floor = 0) {
   const n = arr.filter(v => v != null && !Number.isNaN(v));
   if (n.length < 2) return arr.map(() => null);
   const m = n.reduce((a, b) => a + b, 0) / n.length;
-  const sd = Math.sqrt(n.reduce((a, b) => a + (b - m) ** 2, 0) / n.length);
+  const f = typeof floor === 'function' ? floor(m) : floor;
+  const sd = Math.max(f, Math.sqrt(n.reduce((a, b) => a + (b - m) ** 2, 0) / n.length));
   return arr.map(v => (v == null || !sd) ? null : (v - m) / sd);
 }
+
+const FLOOR = { value: m => Math.abs(m) * 0.05, picks: m => Math.abs(m) * 0.05, prod: 3, proj: 3, allplay: 0.03, youth: 0.75 };
 
 // teams: [{rid, raw:{value,prod,allplay,proj,picks,youth}}] (youth = average age; lower is better)
 export function priceTeams(teams, weights) {
   const Z = {};
   for (const f of FACTORS) Z[f.k] = zs(teams.map(t => {
     const v = t.raw?.[f.k]; return v == null ? null : f.k === 'youth' ? -v : v;
-  }));
+  }), FLOOR[f.k]);
   const out = {};
   teams.forEach((t, i) => {
     let s = 0, w = 0; const z = {};

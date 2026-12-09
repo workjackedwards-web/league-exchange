@@ -17,7 +17,7 @@ Share that link with the league. Only you (the repo owner) can change anything.
 - **Updates:** hourly, all year. GitHub sometimes starts scheduled jobs a few minutes late, and pauses schedules on repos with no activity for 60 days; the job's own hourly commits count as activity.
 - **Tuning:** open the site with `?tune` at the end of the link. Drag the weights, then copy the settings line into `config.js` on GitHub and commit. Prices update for everyone within a couple of minutes. The sliders on their own change only your screen.
 - **Manual update:** Actions tab → Update prices → Run workflow.
-- **History:** scoring-only history is rebuilt from week 1 of this season (dashed on the chart). The full model's history starts the first time the job runs; 1H and 1D fill in over the first day.
+- **History:** on its first run the job rebuilds one price per day (plus one right after each scored week) back to your startup draft. It replays every trade and waiver move to recover each roster as it was on that day, and uses that week's real Sleeper projections, scores and all-play record. Player trade values from those days aren't published anywhere, so they're estimated: each player starts at the value of his startup draft slot and drifts to today's value. These points are dashed on the chart. Live hourly prices are solid. To redo the rebuild, raise `REBUILD_V` in `scripts/snapshot.mjs`.
 
 ## Files
 

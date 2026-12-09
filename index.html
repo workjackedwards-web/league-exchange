@@ -226,7 +226,7 @@ function chart() {
   const path = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
   let out = '';
   if (lo < 100 && hi > 100) out += `<line x1="0" x2="${Wd}" y1="${Y(100)}" y2="${Y(100)}" stroke="currentColor" opacity=".25" stroke-dasharray="2 5"/><text x="${Wd - 2}" y="${Y(100) - 5}" text-anchor="end" font-size="11" fill="currentColor" opacity=".5">100 = league avg</text>`;
-  const hasField = sets.some(s => s[1].some(p => p.s === 'field'));
+  const hasField = sets.some(s => s[1].some(p => p.s !== 'full'));
   for (const [rid, pts] of sets) {
     const up = pts.at(-1).v >= pts[0].v, col = up ? 'var(--up)' : 'var(--dn)', single = view != null;
     const fullStart = pts.findIndex(p => p.s === 'full'), fullPts = fullStart < 0 ? [] : pts.slice(Math.max(0, fullStart - 1));
@@ -243,7 +243,7 @@ function chart() {
   }
   if (view != null) out += `<line id="xh" y1="0" y2="${Ht}" stroke="currentColor" opacity="0" stroke-width="1"/><rect id="hit" x="0" y="0" width="${Wd}" height="${Ht}" fill="transparent"/>`;
   svg.innerHTML = out;
-  $('#legend').textContent = [view != null ? 'Circles mark news on this team.' : 'Hover a row to highlight its line.', hasField ? 'Dashed = scoring-only history from before the full model started.' : ''].join(' ');
+  $('#legend').textContent = [view != null ? 'Circles mark news on this team.' : 'Hover a row to highlight its line.', hasField ? 'Dashed = rebuilt history (rosters replayed from your transaction log; player values estimated from startup draft position).' : ''].join(' ');
   if (view != null) {
     const pts = sets[0][1], hit = $('#hit'), xh = $('#xh'), tip = $('#tip'), t = byR[view];
     const move = ev => { const r = svg.getBoundingClientRect(), x = ev.clientX - r.left; let best = pts[0]; for (const p of pts) if (Math.abs(X(p.t) - x) < Math.abs(X(best.t) - x)) best = p;
