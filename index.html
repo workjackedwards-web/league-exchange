@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>League Stock Exchange</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a trading app — big numbers, one line, green or red, nothing else shouting.
+   IDEA: the league is a market; each roster is a ticker you can buy, hold or sell.
+   PICTURE: the price chart with its range clicker, news flags on the line.
+   COLOUR/TYPE: white or near-black ground, gain green, loss red-orange; Plex Sans + Plex Mono figures.
+   LAYOUT: tape, header, range bar, chart + board left, ratings / news right. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0f11);--card:light-dark(#f6f7f8,#17191c);--ink:light-dark(#111315,#eef0f2);--mute:light-dark(#6b7177,#8d949b);--line:light-dark(#e4e6e8,#2a2d31);--up:light-dark(#0a9e3b,#21ce55);--dn:light-dark(#e04a12,#ff6a2b);--hold:light-dark(#8a8f95,#9aa1a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{margin:0;line-height:1.1;text-wrap:balance}
+.num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.up{color:var(--up)}.dn{color:var(--dn)}.mute{color:var(--mute)}
+.wrap{max-width:1240px;margin:auto;padding:0 max(4vw,14px)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.tape{border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;font:500 13px "IBM Plex Mono",monospace;padding:7px 0;min-height:34px}
+.tape .run{display:inline-block;padding-left:100%;animation:run 70s linear infinite}
+.tape:hover .run{animation-play-state:paused}
+.tape span{margin-right:30px}.tape b{margin-right:6px}
+@keyframes run{to{transform:translateX(-100%)}}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px 30px;padding-block:22px 14px}
+header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
+.meta{font-size:13px;color:var(--mute)}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:1px 9px;margin-left:6px;font-size:12px}
+.ranges{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.ranges .wrap{display:flex;gap:4px;overflow-x:auto;padding-block:8px}
+.ranges button{flex:none;border:0;background:none;border-radius:6px;padding:0 12px;min-height:38px;font:600 14px "IBM Plex Mono",monospace;color:var(--mute)}
+.ranges button[aria-pressed=true]{background:var(--rc,var(--up));color:var(--bg)}
+.ranges button:hover:not([aria-pressed=true]){color:var(--ink)}
+</style>
+<div class="tape" id="tape" aria-label="Price ticker"><div class="run">Loading prices…</div></div>
+<div class="wrap">
+  <header>
+    <div><h1 id="lname">League Stock Exchange</h1><div class="meta" id="meta"></div></div>
+    <div class="meta" id="feeds"></div>
+  </header>
+</div>
+<nav class="ranges" aria-label="Time range"><div class="wrap" id="ranges"></div></nav>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);padding-block:22px 40px}
+@media(max-width:960px){.main{grid-template-columns:minmax(0,1fr)}}
+.back{border:0;background:none;padding:0;min-height:32px;color:var(--mute);font-size:14px}
+.big{font:600 clamp(34px,5vw,48px)/1.05 "IBM Plex Mono",monospace;margin:4px 0 2px}
+.chgline{font:500 15px "IBM Plex Mono",monospace}
+.fig{position:relative;height:clamp(240px,36vw,340px);margin:14px 0 6px}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tip{position:absolute;top:-4px;transform:translateX(-50%);font:500 12px "IBM Plex Mono",monospace;color:var(--mute);white-space:nowrap;pointer-events:none}
+.legend{font-size:12.5px;color:var(--mute);margin:0 0 8px}
+.why h4{font-size:15px;margin:18px 0 6px}
+</style>
+<main class="wrap main">
+  <section>
+    <div id="head"></div>
+    <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Price chart"></svg><div class="tip" id="tip"></div></div>
+    <p class="legend" id="legend"></p>
+    <div class="why" id="why"></div>
+
+<style>
+table{width:100%;border-collapse:collapse;margin-top:18px}
+th{font:500 12px "IBM Plex Sans",sans-serif;color:var(--mute);text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+th:nth-child(-n+2){text-align:left}
+td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:right}
+td:nth-child(-n+2){text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr.sel{background:var(--card)}
+.tk{font:600 15px "IBM Plex Mono",monospace;display:block}.nm{font-size:13px;color:var(--mute);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:24ch}
+.chip{display:inline-block;min-width:44px;text-align:center;border-radius:5px;padding:1px 7px;font-size:12.5px;font-weight:600;color:var(--bg)}
+.chip.Buy{background:var(--up)}.chip.Sell{background:var(--dn)}.chip.Hold{background:var(--hold)}
+@media(max-width:600px){.hs{display:none}td,th{padding:9px 4px}}
+</style>
+    <h2 style="font-size:20px;margin-top:26px">All stocks</h2>
+    <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Stock</th><th>Price</th><th id="chgh">Change</th><th class="hs">Trend</th><th>Rating</th><th class="hs">Record</th></tr></thead><tbody id="board"></tbody></table></div>
+  </section>
+
+<style>
+aside>section{border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:18px}
+aside h3{font-size:17px;margin-bottom:10px}
+.rate{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.ring{font:600 30px "IBM Plex Mono",monospace;line-height:1}.ring small{display:block;font:500 13px "IBM Plex Sans";color:var(--mute);margin-top:4px}
+.rb{display:grid;grid-template-columns:3em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+.rb div{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.rb i{display:block;height:100%}
+.votes{list-style:none;padding:0;margin:14px 0 0}.votes li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.votes small{grid-column:1/-1;color:var(--mute);font-size:13px}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.kv small{display:block;color:var(--mute);font-size:12.5px}.kv b{font:600 19px "IBM Plex Mono",monospace}
+.drv{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.6em;gap:8px;align-items:center;font-size:13.5px;margin:6px 0}
+.drv .bar{height:9px;background:var(--line);position:relative;border-radius:2px}.drv .bar i{position:absolute;top:0;bottom:0}.drv .bar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--mute)}
+.drv span:last-child{text-align:right}
+.list{list-style:none;padding:0;margin:0}.list li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.inj{font-size:11px;font-weight:600;color:var(--dn);margin-left:5px}
+.ev{padding:10px 0;border-top:1px solid var(--line);font-size:14px}.ev:first-child{border-top:0}
+.ev .k{font-size:11.5px;font-weight:600;text-transform:capitalize;color:var(--mute)}
+.ev .imp{float:right;margin-left:10px;font:500 13px "IBM Plex Mono",monospace}
+.ev a{text-decoration:none}.ev a:hover{text-decoration:underline}
+.tag{font:600 12px "IBM Plex Mono",monospace;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:4px;cursor:pointer;background:none}
+.empty{color:var(--mute);font-size:14px}
+</style>
+  <aside id="side"></aside>
+</main>
+
+<style>
+#tune{border-top:1px solid var(--line);padding-block:26px 50px}
+.w{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 28px;margin:14px 0}
+.w label{display:grid;grid-template-columns:minmax(0,1fr) 3em;font-size:14px}.w input{grid-column:1/-1;width:100%;accent-color:var(--up);min-height:28px}
+textarea{width:100%;font:13px "IBM Plex Mono",monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:10px;min-height:64px}
+.btn{border:0;background:var(--ink);color:var(--bg);border-radius:6px;min-height:44px;padding:0 18px;font-weight:600}
+</style>
+<section id="tune" class="wrap" hidden></section>
+
+<script type="module">
+import * as M from './model.js';
+(async () => {
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)) } catch (e) { return null } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} } };
+const fmt = (n, d = 2) => n == null || isNaN(n) ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+const when = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const RLAB = { '1H': 'Past hour', '1D': 'Past day', '1W': 'Past week', '1M': 'Past month', '3M': 'Past 3 months', '6M': 'Past 6 months', '1Y': 'Past year', '5Y': 'Past 5 years' };
+const TUNE = new URLSearchParams(location.search).has('tune');
+
+let L, H, N, range = store.get('lx:range') || '1W', view = null, W = null, cur = {}, tgt = {}, hover = null;
+
+async function getJSON(f) { const r = await fetch(f + '?v=' + Date.now()); if (!r.ok) throw new Error(f); return r.json(); }
+try { [L, H, N] = await Promise.all([getJSON('data/latest.json'), getJSON('data/history.json'), getJSON('data/news.json').catch(() => ({ items: [] }))]); }
+catch (e) {
+  $('#head').innerHTML = `<h2 style="font-size:26px">No prices yet</h2><p class="mute">Put your Sleeper league ID in <b>config.js</b>, then run the <b>Update prices</b> workflow on GitHub (Actions tab → Update prices → Run workflow). Prices appear here a minute later.</p>`;
+  $('#tape').innerHTML = '<div class="run">Market closed: waiting for the first update</div>'; $('#fig').hidden = true; return;
+}
+const T = L.teams, byR = Object.fromEntries(T.map(t => [String(t.rid), t]));
+const anchor = L.updated;
+W = { ...L.weights };
+
+function reprice() {
+  const p = M.priceTeams(T, W), g = M.priceTeams(T, L.targetWeights);
+  T.forEach(t => { cur[t.rid] = TUNE ? p[t.rid].price : t.price; tgt[t.rid] = g[t.rid].price; t.zz = p[t.rid].z; });
+}
+const ms = () => M.RANGES.find(r => r[0] === range)[1];
+function series(rid) { return H.snaps.filter(s => s.p[rid] != null).map(s => ({ t: s.t, v: s.p[rid], s: s.s })); }
+function windowed(rid, r = ms()) {
+  const all = series(rid), start = anchor - r;
+  let i = all.findIndex(x => x.t > start); if (i < 0) return all.slice(-1);
+  const pts = all.slice(Math.max(0, i - 1));
+  if (pts[0].t < start && pts.length > 1) pts[0] = { ...pts[0] }; // base point = last price before the window opened
+  if (TUNE && pts.length) pts[pts.length - 1] = { ...pts[pts.length - 1], v: cur[rid] };
+  return pts;
+}
+function change(rid, r) { const w = windowed(rid, r); if (w.length < 2) return null; const a = w[0].v, b = cur[rid]; return { abs: b - a, pct: (b - a) / a * 100 }; }
+function impact(e, rid) {
+  const s = series(rid); const before = [...s].reverse().find(x => x.t <= e.t), after = [...s].reverse().find(x => x.t <= e.t + 86400e3 && x.t > e.t);
+  return before && after ? (after.v - before.v) / before.v * 100 : null;
+}
+const cls = x => x == null ? 'mute' : x >= 0 ? 'up' : 'dn';
+const arrow = x => x == null ? '—' : (x >= 0 ? '▲ ' : '▼ ') + Math.abs(x).toFixed(1) + '%';
+const rating = t => M.analysts({ price: cur[t.rid], target: tgt[t.rid], mom: change(t.rid, 7 * 86400e3)?.pct ?? null, crowdFC: t.crowdZ?.fc, crowdWire: t.crowdZ?.wire, luck: t.luck, youthZ: t.zz?.youth });
+
+function header() {
+  $('#lname').textContent = L.league.name + ' Exchange';
+  $('#meta').innerHTML = `${esc(L.season)} · ${L.league.size} teams · ${L.league.sf ? 'Superflex' : '1QB'} · ${L.league.rec == 1 ? 'PPR' : L.league.rec == 0.5 ? 'Half PPR' : 'Standard'} <span class="badge">${L.stage === 'in' ? 'In-season model' : 'Offseason model'}</span> <span class="badge">Updated ${esc(ago(L.updated))}</span>`;
+  const f = L.feeds || {}, lab = { sleeper: 'Sleeper', players: 'Players', fantasycalc: 'Trade values', projections: 'Projections', trending: 'Trending', news: 'News' };
+  $('#feeds').innerHTML = Object.entries(lab).filter(([k]) => k in f).map(([k, n]) => `<span class="badge" title="${f[k] ? 'Loaded' : 'Failed on the last update'}"><span class="${f[k] ? 'up' : 'dn'}">●</span> ${n}</span>`).join('');
+}
+function rangesBar() {
+  $('#ranges').innerHTML = M.RANGES.map(([k]) => `<button data-r="${k}" aria-pressed="${k === range}">${k}</button>`).join('');
+}
+function tape() {
+  const h = T.map(t => { const c = change(t.rid)?.pct; return `<span><b>${esc(t.sym)}</b>${fmt(cur[t.rid])} <span class="${cls(c)}">${c == null ? '' : arrow(c)}</span></span>`; }).join('');
+  $('#tape').innerHTML = `<div class="run">${h}${h}</div>`;
+}
+function spark(rid) {
+  const w = windowed(rid); if (w.length < 2) return '';
+  const v = w.map(x => x.v), mn = Math.min(...v), mx = Math.max(...v), r = mx - mn || 1, t0 = w[0].t, tr = w.at(-1).t - t0 || 1;
+  return `<svg width="76" height="24" aria-hidden="true"><polyline points="${w.map(x => `${((x.t - t0) / tr * 74 + 1).toFixed(1)},${(22 - (x.v - mn) / r * 20).toFixed(1)}`).join(' ')}" fill="none" stroke="${v.at(-1) >= v[0] ? 'var(--up)' : 'var(--dn)'}" stroke-width="1.5"/></svg>`;
+}
+function board() {
+  $('#chgh').textContent = range;
+  const rows = [...T].sort((a, b) => cur[b.rid] - cur[a.rid]);
+  $('#board').innerHTML = rows.map((t, i) => { const c = change(t.rid)?.pct, r = rating(t); return `<tr data-r="${t.rid}" tabindex="0" class="${view == t.rid ? 'sel' : ''}"><td class="mute">${i + 1}</td><td><span class="tk">${esc(t.sym)}</span><span class="nm">${esc(t.name)}</span></td><td class="num">${fmt(cur[t.rid])}</td><td class="num ${cls(c)}">${arrow(c)}</td><td class="hs">${spark(t.rid)}</td><td><span class="chip ${r.rating}">${r.rating}</span></td><td class="num hs">${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}</td></tr>`; }).join('');
+}
+
+function events(rid) {
+  const start = anchor - ms();
+  return N.items.filter(e => e.t > start && (rid == null || (e.rids || []).map(String).includes(String(rid))));
+}
+function evHTML(e, rid) {
+  const rids = (e.rids || []).filter(r => byR[r]);
+  const imp = rid != null ? impact(e, rid) : rids.length === 1 ? impact(e, rids[0]) : null;
+  const title = e.url && /^https?:/.test(e.url) ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title);
+  return `<div class="ev">${imp == null ? '' : `<span class="imp ${cls(imp)}" title="Price move in the 24 hours after">${arrow(imp)}</span>`}<div class="k">${esc(e.kind)} · ${esc(when(e.t))}</div>${title}${rid == null && rids.length ? `<div style="margin-top:4px">${rids.map(r => `<button class="tag" data-go="${r}">${esc(byR[r].sym)}</button>`).join('')}</div>` : ''}</div>`;
+}
+
+function headMarket() {
+  const ch = T.map(t => [t, change(t.rid)?.pct]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+  const best = ch[0], worst = ch.at(-1);
+  $('#head').innerHTML = `<h2 style="font-size:15px;font-weight:500" class="mute">Whole market · ${RLAB[range]}</h2>
+    <div class="big">${L.league.size} stocks</div>
+    <div class="chgline">${best ? `Top gainer <b>${esc(best[0].sym)}</b> <span class="${cls(best[1])}">${arrow(best[1])}</span> · Top loser <b>${esc(worst[0].sym)}</b> <span class="${cls(worst[1])}">${arrow(worst[1])}</span>` : '<span class="mute">Not enough history for this range yet.</span>'}</div>`;
+}
+function headTeam(t) {
+  const c = change(t.rid);
+  $('#head').innerHTML = `<button class="back" data-go="">← All stocks</button>
+    <h2 style="font-size:20px;margin-top:4px">${esc(t.sym)} ${t.name !== t.sym ? `<span class="mute" style="font-weight:500">${esc(t.name)}</span>` : ''}</h2>
+    <div class="big" id="bigp">${fmt(cur[t.rid])}</div>
+    <div class="chgline ${cls(c?.pct)}" id="bigc">${c ? `${c.abs >= 0 ? '+' : '−'}${fmt(Math.abs(c.abs))} (${c.pct >= 0 ? '+' : '−'}${Math.abs(c.pct).toFixed(2)}%)` : '—'} <span class="mute">${RLAB[range]}</span></div>`;
+}
+
+function chart() {
+  const svg = $('#chart'), Wd = svg.clientWidth, Ht = svg.clientHeight, ids = view == null ? T.map(t => t.rid) : [view];
+  const sets = ids.map(rid => [rid, windowed(rid)]).filter(x => x[1].length > 1);
+  if (!sets.length) { svg.innerHTML = `<text x="0" y="${Ht / 2}" fill="currentColor" font-size="14" opacity=".6">Not enough history for ${range} yet; the job saves a new price every hour.</text>`; $('#legend').textContent = ''; return; }
+  const ts = sets.flatMap(s => s[1].map(p => p.t)), vs = sets.flatMap(s => s[1].map(p => p.v));
+  const t0 = Math.min(...ts), t1 = Math.max(...ts), pad = (Math.max(...vs) - Math.min(...vs)) * 0.08 || 2, lo = Math.min(...vs) - pad, hi = Math.max(...vs) + pad;
+  const X = t => (t - t0) / ((t1 - t0) || 1) * (Wd - 8) + 4, Y = v => 14 + (hi - v) / (hi - lo) * (Ht - 30);
+  const path = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
+  let out = '';
+  if (lo < 100 && hi > 100) out += `<line x1="0" x2="${Wd}" y1="${Y(100)}" y2="${Y(100)}" stroke="currentColor" opacity=".25" stroke-dasharray="2 5"/><text x="${Wd - 2}" y="${Y(100) - 5}" text-anchor="end" font-size="11" fill="currentColor" opacity=".5">100 = league avg</text>`;
+  const hasField = sets.some(s => s[1].some(p => p.s === 'field'));
+  for (const [rid, pts] of sets) {
+    const up = pts.at(-1).v >= pts[0].v, col = up ? 'var(--up)' : 'var(--dn)', single = view != null;
+    const fullStart = pts.findIndex(p => p.s === 'full'), fullPts = fullStart < 0 ? [] : pts.slice(Math.max(0, fullStart - 1));
+    const fieldPts = fullStart < 0 ? pts : pts.slice(0, fullStart);
+    const op = single ? 1 : hover == null ? 0.55 : hover == rid ? 1 : 0.12, sw = single ? 2.4 : hover == rid ? 2.4 : 1.4;
+    if (fieldPts.length > 1) out += `<path d="${path(fieldPts)}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-dasharray="4 4" opacity="${op}"/>`;
+    if (fullPts.length > 1) out += `<path d="${path(fullPts)}" fill="none" stroke="${col}" stroke-width="${sw}" opacity="${op}" stroke-linejoin="round"/>`;
+    if (!single && hover == rid) out += `<text x="${Math.min(X(pts.at(-1).t), Wd - 40)}" y="${Y(pts.at(-1).v) - 8}" font-size="12" font-weight="600" fill="currentColor">${esc(byR[rid].sym)}</text>`;
+    if (single) for (const e of events(rid)) {
+      const et = Math.max(e.t, t0), j = pts.findIndex(x => x.t >= et), b = pts[Math.max(0, j)] || pts.at(-1), a = pts[Math.max(0, j - 1)];
+      const yv = j <= 0 ? b.v : a.v + (b.v - a.v) * ((et - a.t) / ((b.t - a.t) || 1));
+      out += `<circle cx="${X(et)}" cy="${Y(yv)}" r="4.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"><title>${esc(e.title)}</title></circle>`;
+    }
+  }
+  if (view != null) out += `<line id="xh" y1="0" y2="${Ht}" stroke="currentColor" opacity="0" stroke-width="1"/><rect id="hit" x="0" y="0" width="${Wd}" height="${Ht}" fill="transparent"/>`;
+  svg.innerHTML = out;
+  $('#legend').textContent = [view != null ? 'Circles mark news on this team.' : 'Hover a row to highlight its line.', hasField ? 'Dashed = scoring-only history from before the full model started.' : ''].join(' ');
+  if (view != null) {
+    const pts = sets[0][1], hit = $('#hit'), xh = $('#xh'), tip = $('#tip'), t = byR[view];
+    const move = ev => { const r = svg.getBoundingClientRect(), x = ev.clientX - r.left; let best = pts[0]; for (const p of pts) if (Math.abs(X(p.t) - x) < Math.abs(X(best.t) - x)) best = p;
+      xh.setAttribute('x1', X(best.t)); xh.setAttribute('x2', X(best.t)); xh.setAttribute('opacity', .35); tip.style.left = X(best.t) + 'px'; tip.textContent = when(best.t);
+      $('#bigp').textContent = fmt(best.v); const c = (best.v - pts[0].v) / pts[0].v * 100; $('#bigc').className = 'chgline ' + cls(c); $('#bigc').innerHTML = `${arrow(c)} <span class="mute">${esc(when(best.t))}</span>`; };
+    const leave = () => { xh.setAttribute('opacity', 0); tip.textContent = ''; headTeam(t); };
+    hit.addEventListener('pointermove', move); hit.addEventListener('pointerleave', leave);
+  }
+}
+
+function sideMarket() {
+  const ch = T.map(t => [t, change(t.rid)?.pct]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+  const mv = xs => xs.map(([t, c]) => `<li><button class="tag" data-go="${t.rid}">${esc(t.sym)}</button><span class="mute" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="num ${cls(c)}">${arrow(c)}</span></li>`).join('');
+  const ev = events(null).slice(0, 15);
+  $('#side').innerHTML = `<section><h3>Biggest movers · ${range}</h3>${ch.length ? `<ul class="list">${mv(ch.slice(0, 3))}${mv(ch.slice(-3).reverse())}</ul>` : '<p class="empty">Not enough history for this range yet.</p>'}</section>
+    <section><h3>Market news · ${range}</h3>${ev.length ? ev.map(e => evHTML(e)).join('') : '<p class="empty">No news on rostered players in this window.</p>'}</section>`;
+}
+function sideTeam(t) {
+  const r = rating(t), pct = k => r.total ? Math.round(r.count[k] / r.total * 100) : 0;
+  const gap = (tgt[t.rid] - cur[t.rid]) / cur[t.rid] * 100;
+  const raw = { value: fmt(t.raw.value, 0), prod: fmt(t.raw.prod, 1), allplay: t.raw.allplay == null ? '—' : (t.raw.allplay * 100).toFixed(0) + '%', proj: fmt(t.raw.proj, 1), picks: fmt(t.raw.picks, 0), youth: t.raw.youth ? t.raw.youth.toFixed(1) + ' y' : '—' };
+  const ord = n => n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n] || 'th');
+  const ev = events(t.rid).slice(0, 12);
+  $('#side').innerHTML = `<section><h3>Analyst ratings</h3>
+    <div class="rate"><div class="ring ${r.rating === 'Buy' ? 'up' : r.rating === 'Sell' ? 'dn' : 'mute'}">${pct(r.rating)}%<small>say ${r.rating}</small></div>
+    <div>${['Buy', 'Hold', 'Sell'].map(k => `<div class="rb"><span>${k}</span><div><i style="width:${pct(k)}%;background:var(--${k === 'Buy' ? 'up' : k === 'Sell' ? 'dn' : 'hold'})"></i></div><span class="num">${pct(k)}%</span></div>`).join('')}</div></div>
+    <ul class="votes">${r.votes.map(v => `<li><b>${esc(v.name)}</b><span class="chip ${v.vote}">${v.vote}</span><small>${esc(v.why)}</small></li>`).join('')}</ul></section>
+    <section><h3>Perceived value</h3><div class="kv">
+      <div><small>Long-term price target</small><b>${fmt(tgt[t.rid])}</b></div><div><small>Upside to target</small><b class="${cls(gap)}">${arrow(gap)}</b></div>
+      <div><small>Schedule luck</small><b class="${cls(-(t.luck ?? 0))}">${t.luck == null ? '—' : (t.luck >= 0 ? '+' : '') + t.luck.toFixed(1) + ' W'}</b></div><div><small>Record · PPG</small><b>${t.wins}-${t.losses} · ${fmt(t.raw.prod, 1)}</b></div></div>
+      <p class="mute" style="font-size:12.5px;margin:10px 0 0">Target prices the roster on dynasty value, picks and age only: what it is worth once this season stops mattering.</p></section>
+    <section><h3>What drives the price</h3>${M.FACTORS.map(f => { const z = t.zz?.[f.k], w = z == null ? 0 : Math.min(50, Math.abs(z) * 20); return `<div class="drv" title="${esc(f.tip)}"><span>${esc(f.name)}</span><div class="bar"><i style="${z >= 0 ? 'left' : 'right'}:50%;width:${w}%;background:var(--${z >= 0 ? 'up' : 'dn'})"></i></div><span class="num">${raw[f.k]}</span></div>`; }).join('')}</section>
+    <section><h3>Why it moved · ${range}</h3>${ev.length ? ev.map(e => evHTML(e, t.rid)).join('') : '<p class="empty">No news on this roster in this window.</p>'}</section>
+    <section><h3>Top assets</h3><ul class="list">${t.top.map(a => `<li><span>${esc(a.name)} <span class="mute">${esc(a.pos)} · ${esc(a.nfl)}</span>${a.inj ? `<span class="inj">${esc(a.inj)}</span>` : ''}</span><span class="num">${fmt(a.v, 0)} <span class="${cls(a.t30)}" title="30-day trade value trend">${a.t30 ? (a.t30 > 0 ? '▲' : '▼') : ''}</span></span></li>`).join('')}</ul></section>
+    <section><h3>Picks, next three drafts</h3><p style="margin:0;font-size:14px">${t.picks.map(p => `${p.y} ${ord(p.rd)}${p.from ? ` <span class="mute">(via ${esc(byR[p.from]?.sym || '#' + p.from)})</span>` : ''}`).join(' · ') || 'None'}</p></section>`;
+}
+
+function tunePanel() {
+  if (!TUNE) return;
+  const box = $('#tune'); box.hidden = false;
+  box.innerHTML = `<h2 style="font-size:20px">Tune the model <span class="mute" style="font-size:14px;font-weight:400">(only you see this; it changes nothing for anyone else)</span></h2>
+    <p class="mute" style="max-width:70ch">These are the <b>${L.stage === 'in' ? 'in-season' : 'offseason'}</b> weights. Current prices and ratings update as you drag; saved history does not. When the board looks right, copy the line below into <b>config.js</b> on GitHub (replace the <code>${L.stage}:</code> line) and commit. Everyone sees it after the next update.</p>
+    <div class="w">${M.FACTORS.map(f => `<label>${esc(f.name)}<span class="num" id="wv-${f.k}">${W[f.k] || 0}</span><input type="range" min="0" max="80" value="${W[f.k] || 0}" data-k="${f.k}" aria-label="${esc(f.name)} weight"></label>`).join('')}</div>
+    <textarea id="snip" readonly aria-label="Settings line to paste into config.js"></textarea>
+    <p><button class="btn" id="copy">Copy settings line</button> <span class="mute" id="copied"></span></p>`;
+  const snip = () => $('#snip').value = `    ${L.stage}: { ${M.FACTORS.map(f => `${f.k}: ${W[f.k] || 0}`).join(', ')} },`;
+  snip();
+  box.addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; W[k] = +e.target.value; $('#wv-' + k).textContent = W[k]; snip(); render(); });
+  $('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#snip').value); $('#copied').textContent = 'Copied.'; } catch (e) { $('#snip').select(); $('#copied').textContent = 'Select and copy manually.'; } });
+}
+
+function render() {
+  reprice();
+  const rc = T.map(t => change(t.rid)?.pct).filter(x => x != null);
+  const t = view != null ? byR[view] : null, c = t ? change(t.rid)?.pct : rc.reduce((a, b) => a + b, 0);
+  document.documentElement.style.setProperty('--rc', c == null || c >= 0 ? 'var(--up)' : 'var(--dn)');
+  rangesBar(); tape(); board();
+  if (t) { headTeam(t); sideTeam(t); } else { headMarket(); sideMarket(); }
+  chart();
+}
+function route() { const m = /^#team-(\d+)$/.exec(location.hash); view = m && byR[m[1]] ? m[1] : null; hover = null; render(); if (view != null) scrollTo({ top: 0, behavior: 'smooth' }); }
+const go = rid => { location.hash = rid === '' || rid == null ? '' : 'team-' + rid; };
+
+document.addEventListener('click', e => {
+  const r = e.target.closest('[data-r]'); if (r && r.closest('#ranges')) { range = r.dataset.r; store.set('lx:range', range); render(); return; }
+  const row = e.target.closest('#board tr[data-r]'); if (row) { go(row.dataset.r); return; }
+  const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go);
+});
+$('#board').addEventListener('keydown', e => { const row = e.target.closest('tr[data-r]'); if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(row.dataset.r); } });
+$('#board').addEventListener('pointerover', e => { if (view != null) return; const row = e.target.closest('tr[data-r]'); const h = row ? row.dataset.r : null; if (h !== hover) { hover = h; chart(); } });
+$('#board').addEventListener('pointerleave', () => { if (view == null && hover != null) { hover = null; chart(); } });
+addEventListener('hashchange', route);
+const ro = new ResizeObserver(() => chart()); ro.observe($('#chart'));
+header(); tunePanel(); route();
+})();
+</script>
+</body>
+</html>

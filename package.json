@@ -1,0 +1,1 @@
+{ "name": "league-stock-exchange", "private": true, "type": "module", "scripts": { "update": "node scripts/snapshot.mjs" } }

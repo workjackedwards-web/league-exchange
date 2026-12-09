@@ -1,0 +1,39 @@
+// Fake API responses for testing the job without network access: MOCK=1 FORCE=1 node scripts/snapshot.mjs
+let seed;
+const rnd = s => { let x = Math.sin(s) * 10000; return x - Math.floor(x); };
+const POS = ['QB', 'RB', 'RB', 'WR', 'WR', 'WR', 'TE', 'RB', 'WR', 'QB', 'TE', 'WR', 'RB', 'WR', 'K', 'DEF'];
+const FIRST = ['Jalen', 'Bijan', 'Ja\'Marr', 'Amon', 'Puka', 'Brock', 'Malik', 'Drake', 'Tetairoa', 'Ashton', 'Omarion', 'Travis', 'Rome', 'Ladd', 'Kyren', 'Josh', 'Caleb', 'Jayden', 'Trey', 'Colston'];
+const LAST = ['Carter', 'Hayes', 'Brooks', 'Nelson', 'Walker', 'Price', 'Rivers', 'Coleman', 'Bennett', 'Foster', 'Hughes', 'Long', 'Ward', 'Sanders', 'Bryant', 'Russell', 'Griffin', 'Diaz', 'Hayes II', 'Myers'];
+const players = {};
+for (let i = 1; i <= 260; i++) {
+  const pos = POS[i % POS.length];
+  players[String(1000 + i)] = { full_name: `${FIRST[i % 20]} ${LAST[(i * 7) % 20]}${i > 200 ? ' Jr.' : ''}`, position: pos, team: ['DET', 'CHI', 'KC', 'BUF', 'SF', 'PHI', 'CIN', 'MIA'][i % 8], age: 21 + (i * 13) % 13, espn_id: 5000 + i, injury_status: null };
+}
+const ids = Object.keys(players);
+const teamsN = 12, names = ['MWT', 'Gibbs Gang', 'Lowcountry Ballers', 'Cocky Dynasty', 'Waiver Wire Warriors', 'Tank Commanders', 'Folly Beach Bums', 'Shem Creek Sharks', 'Battery Brigade', 'King Street Kings', 'Ravenel Bridge Club', 'The Taxi Squad'];
+const rosterOf = r => ids.filter((_, i) => i % teamsN === r - 1).slice(0, 21);
+const base = id => { const i = +id - 1000; return Math.round(9000 * Math.pow(0.985, i % 130) * (0.6 + rnd(i) * 0.8)); };
+
+export default function mock(url, now) {
+  seed = Math.floor(now / 3600e3);
+  const u = new URL(url), p = u.pathname;
+  const leagueId = p.match(/league\/(\d+)/)?.[1];
+  const prev = leagueId === '900';
+  if (p === '/v1/players/nfl') return Object.fromEntries(ids.map(id => [id, { ...players[id], injury_status: rnd(+id + Math.floor(seed / 30)) > 0.93 ? ['Questionable', 'Out', 'IR'][+id % 3] : null }]));
+  if (p === '/v1/state/nfl') return { season: '2026', week: 14, season_type: 'regular', leg: 14 };
+  if (p.match(/^\/v1\/league\/\d+$/)) return { name: 'Chucktown Dynasty League', season: prev ? '2025' : '2026', total_rosters: 12, previous_league_id: prev ? null : '900',
+    settings: { last_scored_leg: prev ? 17 : 13, draft_rounds: 4 }, scoring_settings: { rec: 1 }, roster_positions: ['QB', 'RB', 'RB', 'WR', 'WR', 'WR', 'TE', 'FLEX', 'SUPER_FLEX', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN'] };
+  if (p.endsWith('/users')) return names.map((n, i) => ({ user_id: 'u' + (i + 1), display_name: i ? 'owner' + (i + 1) : 'jack', metadata: { team_name: n } }));
+  if (p.endsWith('/rosters')) return names.map((_, i) => { const r = i + 1, w = Math.round(rnd(r * 3) * 12); return { roster_id: r, owner_id: 'u' + r, players: rosterOf(r), settings: { wins: w, losses: 13 - w, fpts: 1450 + Math.round(rnd(r) * 400), fpts_decimal: 40 } }; });
+  if (p.endsWith('/traded_picks')) return [{ season: '2027', round: 1, roster_id: 5, owner_id: 1, previous_owner_id: 5 }, { season: '2027', round: 2, roster_id: 1, owner_id: 7, previous_owner_id: 1 }];
+  if (p.match(/matchups\/(\d+)/)) { const w = +p.match(/matchups\/(\d+)/)[1]; return names.map((_, i) => { const r = i + 1, pp = {}; rosterOf(r).slice(0, 10).forEach((id, k) => pp[id] = +(rnd(w * 31 + r * 7 + k + (prev ? 500 : 0)) * 25).toFixed(2)); return { roster_id: r, matchup_id: Math.ceil(r / 2), points: +(95 + rnd(w * 13 + r * (prev ? 5 : 3)) * 70 + (r % 4) * 6).toFixed(2), players_points: pp }; }); }
+  if (u.hostname === 'api.fantasycalc.com') return [
+    ...ids.map(id => ({ player: { name: players[id].full_name, sleeperId: id, position: players[id].position }, value: Math.round(base(id) * (1 + 0.06 * Math.sin(seed / 40 + +id))), trend30Day: Math.round((rnd(+id + seed / 200) - 0.5) * 900) })),
+    ...['2027', '2028', '2029'].flatMap(y => [['1st', 6200], ['2nd', 2600], ['3rd', 1100], ['4th', 400]].map(([r, v]) => ({ player: { name: `${y} ${r}`, position: 'PICK' }, value: v })))];
+  if (p.startsWith('/projections')) return ids.map(id => ({ player_id: id, stats: { pts_ppr: +(base(id) / 600 + rnd(+id * 3) * 6).toFixed(2) } }));
+  if (p.includes('/trending/add')) return ids.slice(0, 60).map((id, i) => ({ player_id: id, count: Math.round(rnd(i + seed) * 9000) }));
+  if (p.includes('/trending/drop')) return ids.slice(60, 120).map((id, i) => ({ player_id: id, count: Math.round(rnd(i * 2 + seed) * 6000) }));
+  if (u.hostname === 'site.api.espn.com') return { articles: [3, 17, 44, 90, 121].map((k, i) => { const id = String(1000 + k); return { id: 'a' + i + '-' + Math.floor(seed / 24), headline: `${players[id].full_name} ${['practices in full, on track for Sunday', 'leaves practice with ankle injury', 'expected to see expanded role after trade', 'named starter going forward', 'listed as questionable'][i]}`, description: 'Sample headline for testing.', published: new Date(now - i * 5 * 3600e3).toISOString(), links: { web: { href: 'https://example.com/news/' + i } }, categories: [{ type: 'athlete', athleteId: players[id].espn_id }] }; }) };
+  if (p.includes('/transactions/')) return [{ transaction_id: 'tx' + Math.floor(seed / 48), type: 'trade', status: 'complete', status_updated: now - 26 * 3600e3, roster_ids: [1, 4], adds: { [rosterOf(4)[2]]: 1, [rosterOf(1)[5]]: 4 }, drops: { [rosterOf(4)[2]]: 4, [rosterOf(1)[5]]: 1 }, draft_picks: [] }];
+  return null;
+}
