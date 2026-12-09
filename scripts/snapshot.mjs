@@ -3,6 +3,8 @@
 import fs from 'node:fs/promises';
 import cfg from '../config.js';
 import * as M from '../model.js';
+const SCALE = cfg.SCALE ?? M.DEFAULTS.SCALE, BENCH = cfg.BENCH_WEIGHT ?? M.DEFAULTS.BENCH_WEIGHT;
+const ADJUST = cfg.ADJUST ?? M.DEFAULTS.ADJUST, TARGET = cfg.TARGET ?? M.DEFAULTS.TARGET;
 
 const S = 'https://api.sleeper.app';
 const NOW = process.env.NOW ? +process.env.NOW : Date.now();
@@ -116,7 +118,7 @@ const teams = rosters.map(r => {
   const name = u.metadata?.team_name || u.display_name || 'Team ' + r.roster_id;
   const ids = (r.players || []).filter(Boolean);
   const lu = M.bestLineup(ids, slots, v, posOf);
-  const value = ids.reduce((a, id) => a + (lu.ids.has(id) ? 1 : 0.5) * v(id), 0);
+  const value = ids.reduce((a, id) => a + (lu.ids.has(id) ? 1 : BENCH) * v(id), 0);
   const tv = ids.reduce((a, id) => a + (P[id]?.age ? v(id) : 0), 0);
   const age = tv ? ids.reduce((a, id) => a + (P[id]?.age ? v(id) * P[id].age : 0), 0) / tv : null;
   const picks = [];
@@ -135,7 +137,9 @@ const teams = rosters.map(r => {
   })).sort((a, b) => b.v - a.v);
   const top = roster.slice(0, 8);
   return {
-    rid: r.roster_id, owner_id: r.owner_id, name, owner: u.display_name || '', sym: symOf[r.roster_id] || symbol(name), ids,
+    rid: r.roster_id, owner_id: r.owner_id, name, owner: u.display_name || '',
+    avatar: (u.metadata?.avatar && /^https:/.test(u.metadata.avatar)) ? u.metadata.avatar : u.avatar ? `https://sleepercdn.com/avatars/thumbs/${u.avatar}` : null,
+    pa: (s.fpts_against || 0) + (s.fpts_against_decimal || 0) / 100, streak: r.metadata?.streak || null, sym: symOf[r.roster_id] || symbol(name), ids,
     raw: { value, prod: games ? pf / games : null, allplay: null, proj: proj ? M.bestLineup(ids, slots, id => pp[id], posOf).total : null, picks: picks.reduce((a, p) => a + pv(p.y, p.rd), 0), youth: age },
     wins: s.wins || 0, losses: s.losses || 0, ties: s.ties || 0, pf, games, picks, top, roster,
     crowd: { fc: ids.reduce((a, id) => a + (trend30[id] || 0), 0), wire: ids.reduce((a, id) => a + (adds[id] || 0) - (drops[id] || 0), 0) },
@@ -156,13 +160,13 @@ const ap = allPlay(matchups);
 for (const t of teams) { const a = ap[t.rid]; t.raw.allplay = a ? a.w / a.g : null; t.luck = a ? t.wins - (a.w / a.g) * a.n : null; }
 
 // ── prices ──
-const priced = M.priceTeams(teams, cfg.WEIGHTS[stage]);
-const target = M.priceTeams(teams, cfg.TARGET_WEIGHTS);
+const priced = M.priceTeams(teams, ADJUST[stage], SCALE);
+const target = M.priceTeams(teams, TARGET, SCALE);
 const crowdFC = M.zs(teams.map(t => t.crowd.fc)), crowdWire = M.zs(teams.map(t => t.crowd.wire));
-teams.forEach((t, i) => { t.price = priced[t.rid].price; t.z = priced[t.rid].z; t.target = target[t.rid].price; t.crowdZ = { fc: crowdFC[i], wire: crowdWire[i] }; });
+teams.forEach((t, i) => { t.price = priced[t.rid].price; t.base = +priced[t.rid].base.toFixed(2); t.adj = +priced[t.rid].adj.toFixed(4); t.z = priced[t.rid].z; t.target = target[t.rid].price; t.crowdZ = { fc: crowdFC[i], wire: crowdWire[i] }; });
 
 // ── rebuild daily history back to the startup draft (runs once; bump REBUILD_V to redo) ──
-const REBUILD_V = 2, DAY = 86400e3;
+const REBUILD_V = 4, DAY = 86400e3;
 const round = o => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, Math.round(x * 100) / 100]));
 const laborDay = (() => { const d = new Date(Date.UTC(+season, 8, 1, 16)); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); })();
 const weekDone = w => laborDay + (8 + 7 * (w - 1)) * DAY;          // Tuesday morning after week w's Monday game
@@ -214,20 +218,22 @@ async function rebuild() {
       const ids = [...rost[team.rid]], vv = id => valAt(id, t), lu = M.bestLineup(ids, slots, vv, posOf);
       const tv = ids.reduce((a, id) => a + (P[id]?.age ? vv(id) : 0), 0), a = ap[team.rid];
       return { rid: team.rid, raw: {
-        value: ids.reduce((s, id) => s + (lu.ids.has(id) ? 1 : 0.5) * vv(id), 0),
+        value: ids.reduce((s, id) => s + (lu.ids.has(id) ? 1 : BENCH) * vv(id), 0),
         prod: a ? a.pts / a.n : null, allplay: a ? a.w / a.g : null,
         proj: pj ? M.bestLineup(ids, slots, id => pj[id], posOf).total : null,
         picks: Object.entries(own).filter(([, o]) => o === team.rid).reduce((s, [key]) => { const [y, rd] = key.split('-'); return s + pv(+y, +rd); }, 0),
         youth: tv ? ids.reduce((s, id) => s + (P[id]?.age ? vv(id) * (P[id].age - yrs) : 0), 0) / tv : null } };
     });
-    const pr = M.priceTeams(rows, cfg.WEIGHTS[stageAt(t)]);
+    const pr = M.priceTeams(rows, ADJUST[stageAt(t)], SCALE);
     out.push({ t, p: round(Object.fromEntries(rows.map(r => [r.rid, pr[r.rid].price]))), s: 'est' });
   }
   return { snaps: out, from: start, txCount: log.length, draft: !!startup };
 }
 if (hist.rebuilt !== REBUILD_V) {
+  // New pricing formula: throw away all old prices so the whole chart uses one formula.
+  hist.snaps = []; hist.fullSince = null;
   const r = await rebuild();
-  hist.snaps = [...hist.snaps.filter(s => s.s === 'full'), ...r.snaps].sort((a, b) => a.t - b.t);
+  hist.snaps = r.snaps.sort((a, b) => a.t - b.t);
   hist.rebuilt = REBUILD_V; hist.rebuiltFrom = r.from;
   console.log(`Rebuilt ${r.snaps.length} daily prices from ${new Date(r.from).toISOString().slice(0, 10)} (${r.txCount} transactions replayed, startup draft ${r.draft ? 'found' : 'not found'})`);
 }
@@ -305,7 +311,7 @@ await writeJSON('latest.json', {
   articles, headlines, trendingTop,
   updated: NOW, stage, season, week: state.week, lastWeek,
   league: { name: league.name, id: L, sf, rec, size: teams.length }, feeds,
-  weights: cfg.WEIGHTS[stage], targetWeights: cfg.TARGET_WEIGHTS,
+  weights: ADJUST[stage], targetWeights: TARGET, scale: SCALE, bench: BENCH,
   teams: teams.map(({ ids, owner_id, ...t }) => ({ ...t, raw: round(t.raw), price: +t.price.toFixed(2), target: +t.target.toFixed(2) })),
 });
 await writeJSON('history.json', hist);
