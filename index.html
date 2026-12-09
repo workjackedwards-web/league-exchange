@@ -62,6 +62,10 @@ header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
 .pages{display:flex;gap:6px;margin-top:12px}.pages a{text-decoration:none;font-weight:600;font-size:15px;padding:6px 14px;border-radius:999px;color:var(--mute)}.pages a[aria-current=page]{background:var(--ink);color:var(--bg)}.pages a:hover:not([aria-current]){color:var(--ink)}
 #logpage,#postpage{padding-bottom:60px}
 h2.ph{font-size:20px;margin:30px 0 10px}
+.move.wide{grid-column:span 2}@media(max-width:700px){.move.wide{grid-column:auto}}
+.paths ol{margin:0;padding:0;list-style:none}.paths li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:6px;align-items:start;font-size:13.5px;padding:7px 0;border-top:1px solid var(--line)}.paths .pn{color:var(--mute)}
+.paths .pp{font-weight:600;white-space:nowrap}.pfreq{display:block;margin-top:3px;color:var(--ink);font-size:13px}.pfreq>div{padding-left:6px}
+table.fut .fp{display:block;font-size:11.5px;color:var(--mute);font-weight:400}table.fut th:nth-child(n+2){text-align:right}
 .pcell{display:flex;align-items:center;gap:8px;justify-content:flex-end}.pbar{display:inline-block;width:70px;height:7px;border-radius:4px;background:var(--line);overflow:hidden}.pbar i{display:block;height:100%}
 @media(max-width:600px){.pbar{display:none}}
 .scn{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:5px 0;border-top:1px solid var(--line)}.scn:first-of-type{margin-top:8px}
@@ -479,11 +483,40 @@ function draftHTML(d) {
 let POST = null;
 const postReady = () => POST && POST.teams && (POST.lastWeek >= 6 || POST.live);
 function stChip(r) {
-  const s = r.status === 'clinched' ? ['Clinched', 'Buy'] : r.status === 'eliminated' ? ['Eliminated', 'Sell'] : r.playoffs >= 99 ? ['Near lock', 'Buy'] : r.playoffs >= 60 ? ['In position', 'Buy'] : r.playoffs >= 15 ? ['Bubble', 'Hold'] : ['Long shot', 'Sell'];
+  const s = r.status === 'clinched' ? ['Clinched', 'Buy'] : r.status === 'eliminated' ? ['Eliminated', 'Sell'] : r.paths && !r.paths.length ? ['Needs a miracle', 'Sell'] : r.playoffs >= 99 ? ['Near lock', 'Buy'] : r.playoffs >= 60 ? ['In position', 'Buy'] : r.playoffs >= 15 ? ['Bubble', 'Hold'] : ['Long shot', 'Sell'];
   return `<span class="chip ${s[1]}">${s[0]}</span>`;
 }
 const pctTxt = x => x == null ? '—' : x >= 99.95 ? '>99.9%' : x > 0 && x < 0.1 ? '<0.1%' : x.toFixed(1).replace('.0', '') + '%';
 const bar = (x, col) => `<span class="pbar"><i style="width:${Math.max(0, Math.min(100, x || 0))}%;background:${col}"></i></span>`;
+const american = p => p == null || p <= 0 ? 'OFF' : p >= 99.95 ? 'LOCK' : p >= 50 ? '−' + Math.round(p / (100 - p) * 100 / 5) * 5 : '+' + Math.round((100 - p) / p * 100 / 5) * 5;
+function pathsHTML(r) {
+  const P = POST, me = String(r.rid), wk = w => P.remaining > 1 ? ` <span class="mute">(wk ${P.lastWeek + 1 + w})</span>` : '';
+  if (!r.paths) return '';
+  if (!r.paths.length) return `<p class="scn" style="display:block">No realistic path left: every way in needs a points-for swing too big to happen.</p>`;
+  const sym = rid => esc(byR[rid]?.sym || '#' + rid);
+  const items = r.paths.map((x, k) => {
+    const mine = x.games.filter(g => g.me).map(g => String(g.winner) === me ? `<b class="up">Beat ${sym(g.loser)}</b>${wk(g.w)}` : `<b class="dn">Lose to ${sym(g.winner)}</b>${wk(g.w)}`);
+    const others = x.games.filter(g => !g.me).map(g => `${sym(g.winner)} beats ${sym(g.loser)}${wk(g.w)}`);
+    let pf = '';
+    if (x.pf) {
+      const sets = x.pf.sets || [], of = x.pf.of.filter(q => sets.some(st => st.includes(q.rid)));
+      const sizes = new Set(sets.map(st => st.length)), k = [...sizes][0], nC = (a, b) => { let r = 1; for (let q = 0; q < b; q++) r = r * (a - q) / (q + 1); return r; };
+      const intro = sets.length === 1 ? (of.length === 1 ? '' : 'each of ') : sizes.size === 1 && sets.length === nC(of.length, k) ? (k === 1 ? 'at least one of ' : `at least ${k} of `) : '';
+      const alt = intro === '' && sets.length > 1 ? `<div class="mute">Any one of: ${sets.map(st => st.map(sym).join(' and ')).join(' · or · ')}</div>` : '';
+      pf = `<div class="pfreq">…and finish ahead of ${intro}${sets.length > 1 && !intro ? 'enough of ' : ''}these on points for${P.remaining > 1 ? ' (both weeks combined)' : ''}:${alt}${of.map(q => `<div>• <b>${sym(q.rid)}</b>: ${q.margin >= 0 ? `outscore them by more than <b>${fmt(q.margin, 2)}</b>` : `you can be outscored by up to <b>${fmt(-q.margin, 2)}</b>`} <span class="mute">(${pctTxt(q.p)} chance)</span></div>`).join('')}</div>`;
+    }
+    const conds = [...(mine.length ? mine : ['<span class="mute">Win or lose</span>']), ...others];
+    return `<li><span class="pn">${k + 1}.</span><div>${conds.length ? conds.join(' + ') : 'Any results'}${pf}</div><span class="pp">${pctTxt(x.pAll)}</span></li>`;
+  });
+  return `<div class="paths"><div class="bh" style="margin:10px 0 4px">Every realistic way in <span style="font-weight:400">· chance of each path</span></div><ol>${items.join('')}</ol>${r.unrealistic ? `<div class="mute" style="font-size:12px">${r.unrealistic} other combination${r.unrealistic === 1 ? '' : 's'} would need a points swing too big to count.</div>` : ''}</div>`;
+}
+function futuresHTML() {
+  const P = POST, rows = [...P.teams].sort((a, b) => b.champ - a.champ || b.final - a.final), divs = P.divisions && rows.some(r => r.divWin != null);
+  const cell = p => `<td class="num"><b>${american(p)}</b><span class="fp">${pctTxt(p)}</span></td>`;
+  return `<div style="overflow-x:auto"><table class="stand fut"><thead><tr><th>Team</th>${divs ? '<th>Win division</th>' : ''}<th>Make playoffs</th><th>Reach final</th><th>Win league</th></tr></thead><tbody>${
+    rows.map(r => { const t = byR[r.rid]; if (!t) return ''; return `<tr data-r="${t.rid}" tabindex="0"><td><div class="who">${av(t, 24)}<span>${esc(t.name)}</span></div></td>${divs ? cell(r.divWin) : ''}${cell(r.playoffs)}${cell(r.final)}${cell(r.champ)}</tr>`; }).join('')}</tbody></table></div>
+    <p class="mute" style="font-size:12.5px;margin:8px 0 0">American odds with no house edge: +300 pays $300 on a $100 bet; −150 means bet $150 to win $100. ${divs ? '' : 'Your league has no divisions, so there are no division futures. '}OFF = no chance left.</p>`;
+}
 function renderPost() {
   const P = POST, rows = [...P.teams].sort((a, b) => b.playoffs - a.playoffs || b.champ - a.champ);
   const rec = t => `${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}`;
@@ -491,15 +524,17 @@ function renderPost() {
     : `After week ${P.lastWeek} · ${P.remaining} regular-season week${P.remaining === 1 ? '' : 's'} left · top ${P.playoffTeams} make the playoffs${P.byes ? `, top ${P.byes} get a bye` : ''} · ${P.sims.toLocaleString('en-US')} simulated seasons`;
   const table = `<div style="overflow-x:auto"><table class="stand"><thead><tr><th>Team</th><th>Record</th><th class="hs">Proj. wins</th><th>Playoffs</th>${P.byes ? '<th class="hs">Bye</th>' : ''}<th class="hs">#1 seed</th><th>Title</th><th class="hs">Status</th></tr></thead><tbody>${
     rows.map(r => { const t = byR[r.rid]; if (!t) return ''; return `<tr data-r="${t.rid}" tabindex="0"><td><div class="who">${av(t, 26)}<div><span class="tk" style="font-size:14px">${esc(t.name)}</span><span class="nm">${esc(t.sym)}</span></div></div></td><td class="num">${rec(t)}</td><td class="num hs">${fmt(r.projWins, 1)}</td><td class="num"><div class="pcell">${bar(r.playoffs, 'var(--up)')}<b>${pctTxt(r.playoffs)}</b></div></td>${P.byes ? `<td class="num hs">${pctTxt(r.bye)}</td>` : ''}<td class="num hs">${pctTxt(r.top)}</td><td class="num"><b>${pctTxt(r.champ)}</b></td><td class="hs">${stChip(r)}</td></tr>`; }).join('')}</tbody></table></div>`;
-  const scen = P.live ? '' : `<h2 class="ph">Clinching scenarios</h2><p class="mute" style="margin:0 0 12px;font-size:14px">Playoff chances for each possible finish, from the simulations. "Clinched" and "Eliminated" are certain: no remaining result can change them.</p>
+  const scen = P.live ? '' : `<h2 class="ph">Clinching scenarios</h2><p class="mute" style="margin:0 0 12px;font-size:14px">Playoff chances for each possible finish, from the simulations. ${P.exact ? 'Below that, every realistic combination of results that gets a team in, including exactly how many points it needs where the points-for tiebreaker decides it. ' : ''}"Clinched" and "Eliminated" are certain: no remaining result can change them.</p>
     <div class="moves">${rows.map(r => { const t = byR[r.rid]; if (!t) return ''; const o = r.opp != null ? byR[r.opp] : null, R = P.remaining;
       const lines = r.status ? `<p style="margin:6px 0 0;font-size:14px">${r.status === 'clinched' ? 'Locked into the playoffs.' + (P.byes ? ` Bye chance ${pctTxt(r.bye)}.` : '') : 'Cannot reach the playoffs.'}</p>`
         : `${r.thisWeek && o ? `<div class="scn"><span>Beat <button class="tag" data-go="${o.rid}">${esc(o.sym)}</button> this week</span><b class="up">${pctTxt(r.thisWeek.win)}</b></div><div class="scn"><span>Lose to <button class="tag" data-go="${o.rid}">${esc(o.sym)}</button> this week</span><b class="${r.thisWeek.loss > 0 ? '' : 'dn'}">${pctTxt(r.thisWeek.loss)}</b></div>` : ''}
           ${[...r.byWins].reverse().filter(b => b.chance != null && b.likely >= 0.1).map(b => `<div class="scn"><span>${b.wins === R ? `Win out (${R}–0)` : b.wins === 0 ? `Lose out (0–${R})` : `Go ${b.wins}–${R - b.wins}`} <span class="mute">· ${pctTxt(b.likely)} likely</span></span><b class="${b.chance >= 50 ? 'up' : b.chance > 0 ? '' : 'dn'}">${pctTxt(b.chance)}</b></div>`).join('')}`;
-      return `<div class="move"><div class="mvh"><button class="who tag2" data-go="${t.rid}" style="margin:0">${av(t, 22)}<span>${esc(t.name)}</span></button>${stChip(r)}</div><div class="mute" style="font-size:12.5px">${rec(t)} · playoffs ${pctTxt(r.playoffs)}</div>${lines}</div>`; }).join('')}</div>`;
+      return `<div class="move${r.paths && r.paths.length ? ' wide' : ''}"><div class="mvh"><button class="who tag2" data-go="${t.rid}" style="margin:0">${av(t, 22)}<span>${esc(t.name)}</span></button>${stChip(r)}</div><div class="mute" style="font-size:12.5px">${rec(t)} · playoffs ${pctTxt(r.playoffs)}</div>${lines}${r.status ? '' : pathsHTML(r)}</div>`; }).join('')}</div>
+    ${P.exact ? `<p class="mute" style="font-size:12.5px">Points-for margins are against the team named. When two other teams tie, it assumes the one projected to finish with more points wins that tiebreaker.${P.divisions ? ' Division winners make the playoffs and take the top seeds, as Sleeper does.' : ''}</p>` : `<p class="mute" style="font-size:12.5px">Exact game-by-game paths appear once there are 2 or fewer regular-season weeks left.</p>`}`;
   $('#postpage').innerHTML = `<div class="mhead" style="margin-top:22px"><h2 style="font-size:28px">Postseason</h2><span class="badge">Updated ${esc(ago(P.updated))}</span></div>
     <p class="mute" style="margin:0 0 18px">${esc(head)}</p>
     <h2 class="ph">Playoff odds</h2>${table}
+    <h2 class="ph">Futures</h2>${futuresHTML()}
     <h2 class="ph">${P.live ? 'Playoff bracket' : 'Projected playoff bracket'}</h2>${bracketHTML()}
     ${scen}
     <p class="mute" style="font-size:12.5px;margin-top:26px">How this works: each team's weekly score is simulated from its scores this season (pulled toward the league average early on, and toward Sleeper's projection for this week's lineup). Seeds follow record, then points for${P.divisions ? '; division winners are seeded first' : ''}. Your league's exact tiebreakers may differ slightly.</p>`;
