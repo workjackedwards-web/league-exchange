@@ -25,11 +25,12 @@ export default function mock(url, now) {
     return `<rss><channel>${list.map((t, i) => `<item><title><![CDATA[${t} - Sample Source]]></title><link>https://example.com/${k}/${i}</link><pubDate>${new Date(now - (i + 1) * 7 * 3600e3).toUTCString()}</pubDate><source url="https://example.com">Sample Source</source><description>Sample summary for testing.</description></item>`).join('')}</channel></rss>`;
   }
   if (p === '/v1/players/nfl') return Object.fromEntries(ids.map(id => [id, { ...players[id], injury_status: rnd(+id + Math.floor(seed / 30)) > 0.93 ? ['Questionable', 'Out', 'IR'][+id % 3] : null }]));
-  if (p === '/v1/state/nfl') return { season: '2026', week: 14, season_type: 'regular', leg: 14 };
-  if (p.match(/^\/v1\/league\/\d+$/)) return { name: 'Chucktown Dynasty League', season: prev ? '2025' : '2026', total_rosters: 12, previous_league_id: prev ? null : '900',
-    settings: { last_scored_leg: prev ? 17 : 13, draft_rounds: 4 }, scoring_settings: { rec: 1 }, roster_positions: ['QB', 'RB', 'RB', 'WR', 'WR', 'WR', 'TE', 'FLEX', 'SUPER_FLEX', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN'] };
+  if (p === '/v1/state/nfl') return process.env.MOCK_RENEW ? { season: '2027', league_season: '2027', week: 0, season_type: 'off', leg: 0 } : { season: '2026', week: 14, season_type: 'regular', leg: 14 };
+  if (/^\/v1\/user\/[^/]+\/leagues\/nfl\/2027$/.test(p)) return process.env.MOCK_RENEW ? [{ league_id: '2222', previous_league_id: '1234567890', season: '2027' }] : [];
+  if (p.match(/^\/v1\/league\/\d+$/)) return { name: 'Chucktown Dynasty League', season: prev ? '2025' : leagueId === '2222' ? '2027' : '2026', total_rosters: 12, previous_league_id: prev ? null : '900',
+    settings: { last_scored_leg: prev ? 17 : 13, draft_rounds: 4, divisions: 2, playoff_teams: 6, playoff_week_start: 15 }, scoring_settings: { rec: 1 }, roster_positions: ['QB', 'RB', 'RB', 'WR', 'WR', 'WR', 'TE', 'FLEX', 'SUPER_FLEX', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN', 'BN'] };
   if (p.endsWith('/users')) return names.map((n, i) => ({ user_id: 'u' + (i + 1), display_name: i ? 'owner' + (i + 1) : 'jack', metadata: { team_name: n } }));
-  if (p.endsWith('/rosters')) return names.map((_, i) => { const r = i + 1, w = Math.round(rnd(r * 3) * 12); return { roster_id: r, owner_id: 'u' + r, players: rosterOf(r), taxi: rosterOf(r).slice(19, 20), reserve: rosterOf(r).slice(20, 21), settings: { wins: w, losses: 13 - w, fpts: 1450 + Math.round(rnd(r) * 400), fpts_decimal: 40 } }; });
+  if (p.endsWith('/rosters')) return names.map((_, i) => { const r = i + 1, w = Math.round(rnd(r * 3) * 12); return { roster_id: r, owner_id: 'u' + r, players: rosterOf(r), starters: rosterOf(r).slice(0, 9), taxi: rosterOf(r).slice(19, 20), reserve: rosterOf(r).slice(20, 21), settings: { division: (r % 2) + 1, wins: w, losses: 13 - w, fpts: 1450 + Math.round(rnd(r) * 400), fpts_decimal: 40 } }; });
   if (p.endsWith('/traded_picks')) return [{ season: '2027', round: 1, roster_id: 5, owner_id: 1, previous_owner_id: 5 }, { season: '2027', round: 2, roster_id: 1, owner_id: 7, previous_owner_id: 1 }];
   if (p.match(/matchups\/(\d+)/)) { const w = +p.match(/matchups\/(\d+)/)[1]; return names.map((_, i) => { const r = i + 1, pp = {}; rosterOf(r).slice(0, 10).forEach((id, k) => pp[id] = +(rnd(w * 31 + r * 7 + k + (prev ? 500 : 0)) * 25).toFixed(2)); return { roster_id: r, matchup_id: Math.ceil(r / 2), points: +(95 + rnd(w * 13 + r * (prev ? 5 : 3)) * 70 + (r % 4) * 6).toFixed(2), players_points: pp }; }); }
   if (u.hostname === 'api.fantasycalc.com') return [
@@ -42,7 +43,8 @@ export default function mock(url, now) {
   if (p.includes('/transactions/')) { const w = +p.split('/').pop(), a = 1 + (w * 5) % 12, b = 1 + (w * 7 + 3) % 12; if (a === b) return [];
     const t = w === 0 ? Date.UTC(2026, 6, 15) : Date.UTC(2026, 8, 12) + (w - 1) * 7 * 86400e3; const x = rosterOf(a)[w % 10], y = rosterOf(b)[(w + 4) % 10];
     return [{ transaction_id: 'tx' + w, type: 'trade', status: 'complete', status_updated: t, roster_ids: [a, b], adds: { [x]: a, [y]: b }, drops: { [x]: b, [y]: a },
-      draft_picks: w % 3 ? [] : [{ season: '2027', round: 2, roster_id: b, owner_id: a, previous_owner_id: b }] }]; }
+      draft_picks: w % 3 ? [] : [{ season: '2027', round: 2, roster_id: b, owner_id: a, previous_owner_id: b }] },
+      { transaction_id: 'wv' + w, type: w % 2 ? 'waiver' : 'free_agent', status: 'complete', status_updated: t + 3 * 3600e3, roster_ids: [b], adds: { [rosterOf(b)[18]]: b }, drops: null, settings: w % 2 ? { waiver_bid: w * 3 } : null, draft_picks: [] }]; }
   if (p.endsWith('/drafts')) return [{ draft_id: 'd1', status: 'complete', start_time: Date.UTC(2026, 5, 14), last_picked: Date.UTC(2026, 5, 20) }];
   if (p.match(/draft\/d1\/picks/)) return names.flatMap((_, i) => rosterOf(i + 1).map((id, k) => ({ player_id: id, roster_id: i + 1, pick_no: 1 + k * 12 + ((k % 2) ? 11 - i : i) })));
   return null;
