@@ -21,6 +21,21 @@ async function get(url) {
   }
   throw new Error('Failed: ' + url);
 }
+async function getText(url) {
+  if (mock) return mock(url, NOW);
+  const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (league-stock-exchange)' } });
+  if (!r.ok) throw new Error(r.status + ' ' + url);
+  return r.text();
+}
+const decode = x => x.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&').trim();
+function parseRSS(xml) {
+  return [...String(xml || '').matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => {
+    const g = tag => { const r = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`).exec(m[1]); return r ? decode(r[1]) : ''; };
+    const source = g('source'); let title = g('title');
+    if (source && title.endsWith(' - ' + source)) title = title.slice(0, -(source.length + 3));
+    return { title, url: g('link'), t: Date.parse(g('pubDate')) || 0, source, desc: g('description').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220) };
+  }).filter(x => x.title && /^https?:/.test(x.url));
+}
 const tryGet = (url, label) => get(url).then(r => { feeds[label] = r != null; return r; }).catch(e => { console.warn(label, e.message); feeds[label] = false; return null; });
 const readJSON = async (f, d) => { try { return JSON.parse(await fs.readFile(new URL(f, DATA), 'utf8')); } catch { return d; } };
 const writeJSON = (f, v) => fs.writeFile(new URL(f, DATA), JSON.stringify(v));
@@ -113,14 +128,16 @@ const teams = rosters.map(r => {
   picks.sort((a, b) => a.y - b.y || a.rd - b.rd);
   const s = r.settings || {}, games = (s.wins || 0) + (s.losses || 0) + (s.ties || 0);
   const pf = (s.fpts || 0) + (s.fpts_decimal || 0) / 100;
-  const top = [...ids].sort((a, b) => v(b) - v(a)).slice(0, 8).map(id => ({
+  const slotOf = id => (r.taxi || []).includes(id) ? 'Taxi' : (r.reserve || []).includes(id) ? 'IR' : lu.ids.has(id) ? 'Starter' : 'Bench';
+  const roster = ids.map(id => ({
     id, name: nameOf(id), pos: posOf(id) || '', nfl: P[id]?.team || 'FA', age: P[id]?.age || null, v: Math.round(v(id)),
-    inj: P[id]?.injury_status || null, t30: trend30[id] || 0,
-  }));
+    inj: P[id]?.injury_status || null, t30: trend30[id] || 0, slot: slotOf(id),
+  })).sort((a, b) => b.v - a.v);
+  const top = roster.slice(0, 8);
   return {
     rid: r.roster_id, owner_id: r.owner_id, name, owner: u.display_name || '', sym: symOf[r.roster_id] || symbol(name), ids,
     raw: { value, prod: games ? pf / games : null, allplay: null, proj: proj ? M.bestLineup(ids, slots, id => pp[id], posOf).total : null, picks: picks.reduce((a, p) => a + pv(p.y, p.rd), 0), youth: age },
-    wins: s.wins || 0, losses: s.losses || 0, ties: s.ties || 0, pf, games, picks, top,
+    wins: s.wins || 0, losses: s.losses || 0, ties: s.ties || 0, pf, games, picks, top, roster,
     crowd: { fc: ids.reduce((a, id) => a + (trend30[id] || 0), 0), wire: ids.reduce((a, id) => a + (adds[id] || 0) - (drops[id] || 0), 0) },
   };
 });
@@ -255,14 +272,37 @@ for (const tx of txWeeks.flat()) {
   add({ id: 'tx-' + tx.transaction_id, t: tx.status_updated || tx.created || NOW, kind: tx.type === 'trade' ? 'trade' : 'waiver', title, pids: [...Object.keys(tx.adds || {}), ...Object.keys(tx.drops || {})], rids: tx.roster_ids || [] });
 }
 const day = new Date(NOW).toISOString().slice(0, 10);
-for (const id of Object.keys(ownerOf)) if ((adds[id] || 0) >= cfg.TREND_ALERT)
+const hot = new Set([...(trendAdd || [])].sort((a, b) => b.count - a.count).slice(0, 15).map(x => x.player_id));
+for (const id of Object.keys(ownerOf)) if (hot.has(id) && (adds[id] || 0) >= cfg.TREND_ALERT)
   add({ id: `trend-${id}-${day}`, t: NOW, kind: 'trend', title: `${nameOf(id)} added by ${adds[id].toLocaleString('en-US')} Sleeper users in 24h`, pids: [id] });
 
 newsFile.items = [...events, ...newsFile.items].sort((a, b) => b.t - a.t).slice(0, 600);
 for (const [k, t] of Object.entries(st.seen)) if (NOW - t > 60 * 86400e3) delete st.seen[k];
 
+// ── articles for the sidebar, headlines and trending for the ticker ──
+const gq = q => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`;
+const wkN = state.week || 1, inS = stage === 'in';
+const SECTIONS = [
+  ['startsit', inS ? 'Start / Sit' : 'Dynasty', inS ? `fantasy football start sit week ${wkN} when:7d` : 'dynasty fantasy football when:7d'],
+  ['matchups', inS ? 'Matchups' : 'Offseason', inS ? `NFL week ${wkN} matchup preview when:7d` : 'NFL free agency OR draft when:7d'],
+  ['trades', 'NFL trades', 'NFL trade acquires when:7d'],
+  ['roster', 'Roster moves', 'NFL signs OR released OR waived OR "injured reserve" when:4d'],
+];
+const articles = [];
+for (const [key, label, q] of SECTIONS) {
+  const items = await getText(gq(q)).then(parseRSS).catch(e => { console.warn('articles', key, e.message); return null; });
+  if (items) feeds.articles = true; else feeds.articles ??= false;
+  const seen = new Set();
+  articles.push({ key, label, items: (items || []).filter(a => NOW - a.t < 8 * 86400e3 && !seen.has(a.title) && seen.add(a.title)).sort((a, b) => b.t - a.t).slice(0, 8) });
+}
+const cbs = await getText('https://www.cbssports.com/rss/headlines/nfl/').then(parseRSS).catch(() => []);
+const headlines = [...(news?.articles || []).map(a => ({ title: a.headline, url: a.links?.web?.href || '', t: Date.parse(a.published) || 0, source: 'ESPN' })), ...cbs.map(a => ({ ...a, source: a.source || 'CBS Sports' }))]
+  .filter(a => a.title).sort((a, b) => b.t - a.t).filter((a, i, arr) => arr.findIndex(x => x.title === a.title) === i).slice(0, 8);
+const trendingTop = [...(trendAdd || [])].sort((a, b) => b.count - a.count).slice(0, 5).map(x => ({ id: x.player_id, name: nameOf(x.player_id), pos: posOf(x.player_id) || '', nfl: P[x.player_id]?.team || 'FA', count: x.count, rid: ownerOf[x.player_id] ?? null }));
+
 // ── write ──
 await writeJSON('latest.json', {
+  articles, headlines, trendingTop,
   updated: NOW, stage, season, week: state.week, lastWeek,
   league: { name: league.name, id: L, sf, rec, size: teams.length }, feeds,
   weights: cfg.WEIGHTS[stage], targetWeights: cfg.TARGET_WEIGHTS,
